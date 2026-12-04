@@ -248,7 +248,7 @@
 <div class="hdr">
     <div class="hdr-left">
         <h1>Hourly Check-In</h1>
-        <p>Harpoon Can Line &mdash; Fill at End of Each Hour <span style="opacity:.6;font-size:12px">&middot; v2026-12-03</span></p>
+        <p>Harpoon Can Line &mdash; Fill at End of Each Hour <span style="opacity:.6;font-size:12px">&middot; v2026-12-04</span></p>
     </div>
     <div class="hour-badge" id="hourBadge">HOUR &mdash;</div>
 </div>
@@ -1511,6 +1511,11 @@ function badDtRows(selector) {
 
 // ── VALIDATE ──────────────────────────────────────────────
 function validate() {
+    // 2026-12-04: never send an hourly entry without the run's job number (12/2 3:21 PM blank hourly was lost)
+    if (!(runData && String(runData.deacomJobNum || '').trim())) {
+        alert('This tablet lost this run\'s job number, so this hour cannot be saved.\n\nWrite this hour\'s numbers on paper and keep running. A supervisor will enter them.');
+        return false;
+    }
     var ok  = true;
     var els = document.querySelectorAll('#hourlyForm [required]');
     for (var i = 0; i < els.length; i++) {
@@ -2172,7 +2177,7 @@ function validateEOR() {
     if (!tankCheck()) { ok = false; msgs.push(tankYN.kick ? 'answer Glycol Turned Off and Head Pressure Turned Off' : 'answer Tank Kicked'); }
     // 2026-12-03: never send an End of Run without a job number (12/2 3:21 PM empty submit failed in the flow)
     var eorJob = (runData && runData.deacomJobNum) ? String(runData.deacomJobNum).trim() : '';
-    if (!eorJob) { ok = false; msgs.push('this tablet has no job number for this run (Run Start not found). Do not submit - tell your supervisor'); }
+    if (!eorJob) { ok = false; msgs.push('this tablet lost this run\'s job number. Write the End of Run numbers on paper, tap Cancel, and start your next run. A supervisor will enter this End of Run from the paper'); }
     var eb = document.getElementById('eorSubmitErr');
     if (msgs.length) { eb.textContent = 'Please fix: ' + msgs.join('; ') + '.'; eb.className = 'err-bar show'; }
     else if (eb) { eb.className = 'err-bar'; eb.textContent = ''; }
