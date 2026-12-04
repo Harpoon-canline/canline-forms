@@ -248,7 +248,7 @@
 <div class="hdr">
     <div class="hdr-left">
         <h1>Hourly Check-In</h1>
-        <p>Harpoon Can Line &mdash; Fill at End of Each Hour <span style="opacity:.6;font-size:12px">&middot; v2026-11-23</span></p>
+        <p>Harpoon Can Line &mdash; Fill at End of Each Hour <span style="opacity:.6;font-size:12px">&middot; v2026-12-03</span></p>
     </div>
     <div class="hour-badge" id="hourBadge">HOUR &mdash;</div>
 </div>
@@ -2170,6 +2170,9 @@ function validateEOR() {
     if (eorDtRem !== null && eorDtRem > 1) { ok = false; msgs.push('assign the remaining ' + eorDtRem + ' min of downtime to a machine'); }
     if (!mixCheck()) { ok = false; msgs.push('Regular + Mix Pack cases must add up to Net Good Cases'); }
     if (!tankCheck()) { ok = false; msgs.push(tankYN.kick ? 'answer Glycol Turned Off and Head Pressure Turned Off' : 'answer Tank Kicked'); }
+    // 2026-12-03: never send an End of Run without a job number (12/2 3:21 PM empty submit failed in the flow)
+    var eorJob = (runData && runData.deacomJobNum) ? String(runData.deacomJobNum).trim() : '';
+    if (!eorJob) { ok = false; msgs.push('this tablet has no job number for this run (Run Start not found). Do not submit - tell your supervisor'); }
     var eb = document.getElementById('eorSubmitErr');
     if (msgs.length) { eb.textContent = 'Please fix: ' + msgs.join('; ') + '.'; eb.className = 'err-bar show'; }
     else if (eb) { eb.className = 'err-bar'; eb.textContent = ''; }
