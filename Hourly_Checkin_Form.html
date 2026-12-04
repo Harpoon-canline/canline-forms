@@ -248,7 +248,7 @@
 <div class="hdr">
     <div class="hdr-left">
         <h1>Hourly Check-In</h1>
-        <p>Harpoon Can Line &mdash; Fill at End of Each Hour <span style="opacity:.6;font-size:12px">&middot; v2026-12-04</span></p>
+        <p>Harpoon Can Line &mdash; Fill at End of Each Hour <span style="opacity:.6;font-size:12px">&middot; v2026-12-04b</span></p>
     </div>
     <div class="hour-badge" id="hourBadge">HOUR &mdash;</div>
 </div>
@@ -1193,6 +1193,16 @@ function loadHourlyHistory() {
     var raw = localStorage.getItem(LS_HOURLY);
     if (raw) {
         try { hourlyData = JSON.parse(raw); } catch(e) { hourlyData = []; }
+        // 2026-12-04b: drop a duplicate hour saved by a double tap (same counter, 0 cans, same downtime as the hour before)
+        var cleaned = [];
+        for (var di = 0; di < hourlyData.length; di++) {
+            var cur = hourlyData[di], prv = cleaned[cleaned.length - 1];
+            var dup = prv && String(cur.fillerCounter) === String(prv.fillerCounter) && (parseFloat(cur.unitsThisHour) || 0) === 0
+                      && (parseInt(cur.dtMins) || 0) === (parseInt(prv.dtMins) || 0) && (cur.dtNarrative || '') === (prv.dtNarrative || '')
+                      && cur._ts && prv._ts && (Date.parse(cur._ts) - Date.parse(prv._ts)) < 20 * 60000;
+            if (!dup) cleaned.push(cur);
+        }
+        if (cleaned.length !== hourlyData.length) { hourlyData = cleaned; localStorage.setItem(LS_HOURLY, JSON.stringify(hourlyData)); }
     }
     renderHistory();
 }
@@ -1539,7 +1549,17 @@ function validate() {
 // ── SUBMIT ────────────────────────────────────────────────
 function onSubmit(ev) {
     ev.preventDefault();
+    // 2026-12-04b: double-tap guard - ignore a second Submit within 15 seconds
+    if (window.__hrLastSubmit && Date.now() - window.__hrLastSubmit < 15000) return;
     if (!validate()) return;
+    var lastHr = hourlyData.length ? hourlyData[hourlyData.length - 1] : null;
+    if (lastHr && String(lastHr.fillerCounter) === String(document.getElementById('fillerCounter').value).trim()
+        && lastHr._ts && (Date.now() - Date.parse(lastHr._ts)) < 20 * 60000) {
+        alert('This hour was already saved with the same filler counter. If you need to change it, use Edit right after submitting - do not submit it again.');
+        return;
+    }
+    window.__hrLastSubmit = Date.now();
+    var hrBtn = document.querySelector('#hourlyForm .btn-submit'); if (hrBtn) { hrBtn.disabled = true; hrBtn.textContent = 'Saving...'; }
 
     try {
         var counter = parseFloat(document.getElementById('fillerCounter').value) || 0;
@@ -1691,6 +1711,7 @@ function closeConf() {
 }
 
 function editLastHour() {
+    var hrBtnE = document.querySelector('#hourlyForm .btn-submit'); if (hrBtnE) { hrBtnE.disabled = false; hrBtnE.innerHTML = '&#10003; Submit Hour'; }
     if (hourlyData.length > 0) {
         hourlyData.pop();
         localStorage.setItem(LS_HOURLY, JSON.stringify(hourlyData));
@@ -1702,6 +1723,7 @@ function editLastHour() {
 
 function nextHour() {
     closeConf();
+    var hrBtnN = document.querySelector('#hourlyForm .btn-submit'); if (hrBtnN) { hrBtnN.disabled = false; hrBtnN.innerHTML = '&#10003; Submit Hour'; }
     resetForm();
     updateHourBadge();
     updateWindowDisplay();
