@@ -237,7 +237,7 @@
 
 </style></head>
 <body>
-<div class="hdr"><div class="hdr-left"><h1>Hourly Check-In</h1><p>Harpoon Racking Line &mdash; Fill at End of Each Hour <span style="opacity:.6;font-size:12px">&middot; v2026-10-19</span></p></div><div class="hour-badge" id="hourBadge">HOUR 1</div></div>
+<div class="hdr"><div class="hdr-left"><h1>Hourly Check-In</h1><p>Harpoon Racking Line &mdash; Fill at End of Each Hour <span style="opacity:.6;font-size:12px">&middot; v2026-12-08</span></p></div><div class="hour-badge" id="hourBadge">HOUR 1</div></div>
 <div class="ctx-bar">
   <div class="ctx-item"><span class="ctx-lbl">Job #</span><span class="ctx-val" id="ctxJob">-</span></div>
   <div class="ctx-item"><span class="ctx-lbl">Beer</span><span class="ctx-val" id="ctxBeer">-</span></div>
@@ -467,8 +467,18 @@ function validate() {
 // ── submit ──
 function onSubmit(ev) {
     ev.preventDefault();
+    // v2026-12-08 DOUBLE-SUBMIT GUARD (same fix as Can Line Hourly v2026-12-04b): a second tap within 15 s does nothing
+    if (window.__rhLastSubmit && Date.now() - window.__rhLastSubmit < 15000) return;
     if (!validate()) return;
     const counter = parseFloat($('fillerCounter').value) || 0, h = currentHourNum(), w = windowFor(h), calc = calcHour(counter);
+    // v2026-12-08: a NEW hour with the same counter as the last saved hour within 20 minutes is a double submit - block it (Edit still works)
+    const lastHr = hourlyData.length ? hourlyData[hourlyData.length - 1] : null;
+    if (!editingHour && lastHr && lastHr.CounterReading === counter && lastHr._ts && (Date.now() - Date.parse(lastHr._ts)) < 20 * 60000) {
+        alert('This hour was already saved with the same filler counter. If you need to change it, use Edit right after submitting - do not submit it again.');
+        return;
+    }
+    window.__rhLastSubmit = Date.now();
+    const rhBtn = document.querySelector('#hourlyForm .btn-submit'); if (rhBtn) { rhBtn.disabled = true; rhBtn.textContent = 'Saving...'; }
     const entry = {
         Title: runData.JobNumKey, JobNumKey: runData.JobNumKey, BatchNum: runData.BatchNum || null, KegSize: runData.KegSize,
         HourNum: h, WindowStart: w[0], WindowEnd: w[1],
@@ -515,6 +525,7 @@ function showConf(e) {
 // Edit This Hour: reload the hour just submitted into the form; resubmitting replaces it (same HourNum)
 function editLastHour() {
     const e = hourlyData[hourlyData.length - 1]; if (!e) return;
+    window.__rhLastSubmit = 0; const rhB = document.querySelector('#hourlyForm .btn-submit'); if (rhB) { rhB.disabled = false; rhB.innerHTML = '&#10003; Submit Hour'; }   // v2026-12-08 unlock
     $('overlay').classList.remove('show');
     resetForm(); editingHour = e.HourNum;
     $('fillerCounter').value = e.CounterReading; onCounter(e.CounterReading); $('dtMins').value = e.DTMinsThisHour;
@@ -524,7 +535,8 @@ function editLastHour() {
     (e.DTEvents || []).forEach(x => addDTRow(x.Machine, x.Minutes, x.Planned === 'planned'));
     refreshHeader(); window.scrollTo(0, 0);
 }
-function nextHour() { $('overlay').classList.remove('show'); resetForm(); refreshHeader(); renderHistory(); window.scrollTo(0, 0); }
+function nextHour() { window.__rhLastSubmit = 0; const rhB = document.querySelector('#hourlyForm .btn-submit'); if (rhB) { rhB.disabled = false; rhB.innerHTML = '&#10003; Submit Hour'; }   // v2026-12-08 unlock
+    $('overlay').classList.remove('show'); resetForm(); refreshHeader(); renderHistory(); window.scrollTo(0, 0); }
 function resetForm() {
     $('hourlyForm').reset(); $('dtRows').innerHTML = ''; dtRowCount = 0; $('dtMins').value = 0;
     Object.keys(pf).forEach(k => { pf[k] = ''; const b = document.querySelector('.pfx[data-k="' + k + '"]').children; b[0].className = b[1].className = ''; });
