@@ -346,7 +346,7 @@
 <div class="header">
     <div>
         <h1>Racker Run Start</h1>
-        <p>Harpoon Racking Line &mdash; Fill at Qualification (one per keg size) <span style="opacity:.6;font-size:12px">&middot; v2026-11-24</span></p>
+        <p>Harpoon Racking Line &mdash; Fill at Qualification (one per keg size) <span style="opacity:.6;font-size:12px">&middot; v2026-12-08</span></p>
     </div>
     <div class="header-badge">FORM 1 OF 3</div>
 </div>
@@ -877,9 +877,24 @@ function collect() {
 // ── submit ──
 function onSubmit(e) {
     e.preventDefault();
+    // v2026-12-08 DOUBLE-SUBMIT GUARD (same fix as Can Line forms): a second tap within 15 s does nothing
+    if (window.__rkLastSubmit && Date.now() - window.__rkLastSubmit < 15000) return;
     if (!validate()) return;
     dcRefresh(RK_DC);
     const data = collect();
+    // v2026-12-08: block an exact repeat of the last saved Run Start within 10 minutes (Edit + changed field still submits)
+    try {
+        var prev = JSON.parse(localStorage.getItem(LS_KEY) || 'null');
+        if (prev && prev._ts && (Date.now() - Date.parse(prev._ts)) < 10 * 60000) {
+            var a = Object.assign({}, prev); delete a._ts;
+            if (JSON.stringify(a) === JSON.stringify(data)) {
+                alert('This Run Start was already saved with exactly these entries. Nothing changed, so it was not sent again. If something needs fixing, tap Edit, change it, then Submit.');
+                return;
+            }
+        }
+    } catch (err) { /* ignore a bad saved copy */ }
+    window.__rkLastSubmit = Date.now();
+    var rkBtn = document.querySelector('#form .btn-submit'); if (rkBtn) { rkBtn.disabled = true; rkBtn.textContent = 'Saving...'; }
     data._ts = new Date().toISOString();
     try { localStorage.setItem(LS_KEY, JSON.stringify(data)); } catch (err) {}
     submitToFlow(data);
@@ -929,7 +944,9 @@ function showConf(d) {
     $('confBody').innerHTML = rows.map(([l,v]) => `<div class="conf-row"><span class="conf-lbl">${l}</span><span class="conf-val">${dash(v)}</span></div>`).join('');
     $('overlay').classList.add('show');
 }
-function closeConf() { $('overlay').classList.remove('show'); }
+function closeConf() { $('overlay').classList.remove('show');
+    // v2026-12-08: Edit re-opens the form - unlock Submit so a real correction can be sent
+    window.__rkLastSubmit = 0; var rkBtn = document.querySelector('#form .btn-submit'); if (rkBtn) { rkBtn.disabled = false; rkBtn.innerHTML = '&#10003; Submit Run Start'; } }
 function nextForm() { window.location.href = 'Racker_Hourly_Form.html'; }
 
 // ── init ──
