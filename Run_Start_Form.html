@@ -335,7 +335,7 @@
 <!-- HEADER -->
 <div class="header">
     <div>
-        <h1>Run Start Form <span style="opacity:.6;font-size:12px;font-weight:400">v2026-11-30</span></h1>
+        <h1>Run Start Form <span style="opacity:.6;font-size:12px;font-weight:400">v2026-12-08</span></h1>
         <p>Harpoon Can Line &mdash; Fill at Qualification</p>
     </div>
     <div class="header-badge">FORM 1 OF 3</div>
@@ -1217,10 +1217,25 @@ function clearRun() {
 // ─────────────────────────────────────────────
 function onSubmit(e) {
     e.preventDefault();
+    // v2026-12-08 DOUBLE-SUBMIT GUARD (same fix as Hourly v2026-12-04b): a second tap within 15 s does nothing
+    if (window.__rsLastSubmit && Date.now() - window.__rsLastSubmit < 15000) return;
     if (!validate()) return;
     dcRefresh(RS_DC);   // stamp the preview text with the submit time
     updateDateFields(); // refresh Julian fresh at submit time too, same defensive pattern as the Downstairs form
     const data = collect();
+    // v2026-12-08: block an exact repeat of the last saved Run Start within 10 minutes (Edit + changed field still submits)
+    try {
+        var prev = JSON.parse(localStorage.getItem(LS_KEY) || 'null');
+        if (prev && prev._ts && (Date.now() - Date.parse(prev._ts)) < 10 * 60000) {
+            var a = Object.assign({}, prev); delete a._ts;
+            if (JSON.stringify(a) === JSON.stringify(data)) {
+                alert('This Run Start was already saved with exactly these entries. Nothing changed, so it was not sent again. If something needs fixing, tap Edit, change it, then Submit.');
+                return;
+            }
+        }
+    } catch (err) { /* ignore a bad saved copy */ }
+    window.__rsLastSubmit = Date.now();
+    var rsBtn = document.querySelector('#form .btn-submit'); if (rsBtn) { rsBtn.disabled = true; rsBtn.textContent = 'Saving...'; }
     data._ts = new Date().toISOString();
     localStorage.setItem(LS_KEY, JSON.stringify(data));
     submitToFlow(data);
@@ -1411,6 +1426,9 @@ function showConf(d) {
 
 function closeConf() {
     document.getElementById('overlay').classList.remove('show');
+    // v2026-12-08: Edit re-opens the form - unlock Submit so a real correction can be sent
+    window.__rsLastSubmit = 0;
+    var rsBtn = document.querySelector('#form .btn-submit'); if (rsBtn) { rsBtn.disabled = false; rsBtn.innerHTML = '&#10003; Submit Run Start'; }
 }
 
 function nextForm() {
