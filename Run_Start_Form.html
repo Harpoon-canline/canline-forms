@@ -335,7 +335,7 @@
 <!-- HEADER -->
 <div class="header">
     <div>
-        <h1>Run Start Form <span style="opacity:.6;font-size:12px;font-weight:400">v2026-12-08</span></h1>
+        <h1>Run Start Form <span style="opacity:.6;font-size:12px;font-weight:400">v2026-12-09</span></h1>
         <p>Harpoon Can Line &mdash; Fill at Qualification</p>
     </div>
     <div class="header-badge">FORM 1 OF 3</div>
@@ -389,6 +389,7 @@
                 <div class="fg">
                     <label for="packagedOn">Can Code <span class="req">*</span></label>
                     <input type="date" id="packagedOn" name="packagedOn" required>
+                    <div id="bdNotePkg" style="display:none;margin-top:6px;font-size:13px;font-weight:700;padding:8px 10px;border-radius:6px;background:#fff3cd;color:#7a5200;border:1px solid #f0c36d;"></div>
                 </div>
             </div>
 
@@ -1468,6 +1469,29 @@ function nextForm() {
             b.scrollIntoView({ behavior: 'smooth', block: 'center' });
         }, true);
         ['runDate', PKG].forEach(function (id) { var el = document.getElementById(id); if (el) el.addEventListener('change', function () { okFor = null; }); });
+    });
+})();
+</script>
+<script>
+// v2026-12-09 BACK-DATED REMINDER (same yellow box as the Downstairs form): shows whenever Date Packaged
+// differs from the run Date - normal for a back-dated mix pack, a reminder to keep the mix as its own run.
+// Display only: blocks nothing, sends nothing.
+(function () {
+    function fmt(iso) { var p = String(iso || '').split('-'); return p.length === 3 ? p[1] + '/' + p[2] : iso; }
+    function refresh() {
+        var rd = document.getElementById('runDate'), pk = document.getElementById('packagedOn'), n = document.getElementById('bdNotePkg');
+        if (!rd || !pk || !n) return;
+        if (pk.value && rd.value && pk.value !== rd.value) {
+            var lb = document.querySelector('label[for="packagedOn"]'), nm = lb ? lb.textContent.replace(/\*/g, '').trim() : 'Date code';
+            var t = 'BACK-DATED: ' + nm + ' ' + fmt(pk.value) + ', run date ' + fmt(rd.value) + '. Mix pack = its own run. When the mix is done: End of Run, then a new Run Start for the regular product.';
+            if (n.textContent !== t) n.textContent = t;
+            n.style.display = 'block';
+        } else if (n.style.display !== 'none') { n.style.display = 'none'; n.textContent = ''; }
+    }
+    document.addEventListener('DOMContentLoaded', function () {
+        ['runDate', 'packagedOn'].forEach(function (id) { var el = document.getElementById(id); if (el) { el.addEventListener('input', refresh); el.addEventListener('change', refresh); } });
+        refresh();
+        setInterval(refresh, 1000);   // catches dates the page sets in code (restore, Edit, Next Size)
     });
 })();
 </script>
