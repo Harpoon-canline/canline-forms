@@ -154,6 +154,8 @@ textarea      { resize: vertical; min-height: 70px; }
 .lpo-run.sel .lpo-dot { border-color: var(--red); background: var(--red); }
 .lpo-msg { font-size: 13px; padding: 10px 12px; border-radius: 8px; background: var(--g100); margin-bottom: 10px; }
 .lpo-msg.bad { background: #fde8e8; color: #b71c1c; font-weight: 700; }
+.bd-note { margin-top: 6px; font-size: 12px; font-weight: 700; padding: 8px 10px; border-radius: 6px; background: #fff3cd; color: #7a5200; border: 1px solid #f0c36d; }
+.lpo-tag { display: inline-block; margin-left: 6px; padding: 1px 6px; border-radius: 4px; background: #fff3cd; color: #7a5200; font-size: 11px; font-weight: 800; }
 .lpo-skip { font-size: 12px; text-transform: none; letter-spacing: 0; font-weight: 400; margin-top: 8px; display: flex; gap: 8px; align-items: flex-start; }
 .sum-table { width: 100%; border-collapse: collapse; background: white; border-radius: 8px; overflow: hidden; }
 .sum-table td { padding: 8px 14px; border-bottom: 1px solid var(--g200); font-size: 13px; }
@@ -188,7 +190,7 @@ textarea      { resize: vertical; min-height: 70px; }
 <!-- HEADER -->
 <div class="hdr">
     <div class="hdr-left">
-        <h1>Downstairs Check <span style="opacity:.6;font-size:12px;font-weight:400">v2026-11-23</span></h1>
+        <h1>Downstairs Check <span style="opacity:.6;font-size:12px;font-weight:400">v2026-12-09</span></h1>
         <p>Harpoon Can Line &mdash; Pages 6&ndash;7 &mdash; Fill Every Hour</p>
     </div>
     <div class="hour-badge" id="checkBadge">CHECK &mdash;</div>
@@ -298,6 +300,7 @@ textarea      { resize: vertical; min-height: 70px; }
                     <div class="fg">
                         <label for="wrapDateCode">Wrap Date Code <span class="req">*</span></label>
                         <input type="date" id="wrapDateCode" name="wrapDateCode" oninput="calcJulian('wrapDateCode','wrapJulian')">
+                        <div class="bd-note" id="wrapBdNote" style="display:none"></div>
                     </div>
                     <div class="fg">
                         <label for="wrapJulian">Wrap Julian Date</label>
@@ -342,6 +345,7 @@ textarea      { resize: vertical; min-height: 70px; }
                     <div class="fg">
                         <label for="canDateCode">Can Date Code <span class="req">*</span></label>
                         <input type="date" id="canDateCode" name="canDateCode" oninput="calcJulian('canDateCode','canJulian')">
+                        <div class="bd-note" id="canBdNote" style="display:none"></div>
                     </div>
                     <div class="fg">
                         <label for="canJulian">Can Julian Date</label>
@@ -791,7 +795,10 @@ window.onload = function() {
         document.getElementById('wrapDateCodeType').addEventListener('change', function () { dcChangeAck = false; dcChangeOk(true); });
         var wdc = document.getElementById('wrapDateCode');
         var cdc = document.getElementById('canDateCode');
-        wdc.addEventListener('change', function() { this.dataset.changed = '1'; });
+        wdc.addEventListener('change', function() { this.dataset.changed = '1'; bdNotes(); });
+        wdc.addEventListener('input', bdNotes);
+        (function(c){ if (c) { c.addEventListener('input', bdNotes); c.addEventListener('change', bdNotes); } })(document.getElementById('canDateCode'));
+        (function(r){ if (r) r.addEventListener('change', bdNotes); })(document.getElementById('runDate'));
         cdc.addEventListener('change', function() { this.dataset.changed = '1'; });
     } catch(e) {
         showErr('Init error: ' + e.message);
@@ -889,8 +896,13 @@ function onRunDateChange() {
     // (WrapDateCode/WrapJulian populated on PT-only submissions from Check 2 onward).
     var wdc = document.getElementById('wrapDateCode');
     var cdc = document.getElementById('canDateCode');
-    if (wdc && isWrap && !wdc.dataset.changed) { wdc.value = d; calcJulian('wrapDateCode','wrapJulian'); }
-    if (cdc && isPT   && !cdc.dataset.changed) { cdc.value = d; calcJulian('canDateCode','canJulian'); }
+    // v2026-12-09: a back-dated code entered on Check 1 (mix pack) used to reset to the run date on every
+    // later check (12/8 WIPA2A-B checks 2-3). Now the default is the LAST CHECK's code for this run,
+    // and only the run date when the run has no checks yet (startNextRun empties checksData first).
+    var lastChk = (typeof checksData !== 'undefined' && checksData.length) ? checksData[checksData.length - 1] : null;
+    if (wdc && isWrap && !wdc.dataset.changed) { wdc.value = (lastChk && lastChk.wrapDateCode) || d; calcJulian('wrapDateCode','wrapJulian'); }
+    if (cdc && isPT   && !cdc.dataset.changed) { cdc.value = (lastChk && lastChk.canDateCode) || d; calcJulian('canDateCode','canJulian'); }
+    bdNotes();
     // 2026-10-26: wrap date code was set in code (no change event) - keep the printed date in step
     if (typeof DS_DC !== 'undefined' && wdc && wdc.value) {
         var f = DC_FORMATS[document.getElementById('wrapDateCodeType').value], pd = document.getElementById('wrapCodePrintDate');
@@ -968,6 +980,19 @@ function setNowTime() {
 // Kyle confirmed 2026-08-18: Julian always = today, the date code is what backdates.
 // `val` is still checked below — that's not a date source, just a gate so a section that
 // isn't in use this run (e.g. no wrap on a Paktech-only config) doesn't get a stray Julian.
+// v2026-12-09: back-dated reminder - shows whenever a date code differs from the run date
+function fmtMD(iso) { var p = String(iso || '').split('-'); return p.length === 3 ? p[1] + '/' + p[2] : iso; }
+function bdNotes() {
+    var rd = (document.getElementById('runDate') || {}).value || '';
+    [['wrapDateCode', 'wrapBdNote', 'Wrap'], ['canDateCode', 'canBdNote', 'Can']].forEach(function (x) {
+        var f = document.getElementById(x[0]), n = document.getElementById(x[1]);
+        if (!f || !n) return;
+        if (f.value && rd && f.value !== rd) {
+            n.textContent = 'BACK-DATED: ' + x[2] + ' code ' + fmtMD(f.value) + ', run date ' + fmtMD(rd) + '. It stays on every check of this run. When you switch to the regular product: End Run (with Last Pallet Out) and start a new run.';
+            n.style.display = 'block';
+        } else { n.style.display = 'none'; n.textContent = ''; }
+    });
+}
 function calcJulian(srcId, outId) {
     var val = document.getElementById(srcId).value;
     var out = document.getElementById(outId);
@@ -1118,11 +1143,14 @@ function editLastCheck() {
     if (checksData.length === 0) { closeConf(); return; }
     editingIndex = checksData.length - 1;
     closeConf();
+    window.__dsLastSubmit = 0; var dsBtn = document.querySelector('#dsForm .btn-submit'); if (dsBtn) { dsBtn.disabled = false; dsBtn.innerHTML = '&#10003; Submit Check'; }   // v2026-12-08 unlock
     var badge = document.getElementById('checkBadge');
     if (badge) badge.textContent = 'EDITING CHECK ' + checksData[editingIndex].checkNum;
 }
 function onSubmit(e) {
     e.preventDefault();
+    // v2026-12-08 DOUBLE-SUBMIT GUARD (same fix as Hourly v2026-12-04b): a second tap within 15 s does nothing
+    if (window.__dsLastSubmit && Date.now() - window.__dsLastSubmit < 15000) return;
     try {
         if (!validate()) return;
         if (!dcChangeOk(false)) return;
@@ -1180,6 +1208,19 @@ function onSubmit(e) {
             dtNotes: document.getElementById('dtNotes').value,
             _ts: new Date().toISOString()
         };
+        // v2026-12-08: block a NEW check that exactly repeats the last check within 10 minutes (edits still go through)
+        if (!isEdit && checksData.length) {
+            var last = checksData[checksData.length - 1];
+            if (last && last._ts && (Date.now() - Date.parse(last._ts)) < 10 * 60000) {
+                var strip = function (o) { var c = Object.assign({}, o); delete c.checkNum; delete c.itemId; delete c._ts; return JSON.stringify(c); };
+                if (strip(last) === strip(entry)) {
+                    alert('This check was already saved with exactly these entries (Check ' + last.checkNum + '). It was not sent again. To fix that check, use Edit.');
+                    return;
+                }
+            }
+        }
+        window.__dsLastSubmit = Date.now();
+        var dsBtn = document.querySelector('#dsForm .btn-submit'); if (dsBtn) { dsBtn.disabled = true; dsBtn.textContent = 'Saving...'; }
         if (isEdit) {
             checksData[editingIndex] = entry;
             editingIndex = null;
@@ -1263,6 +1304,7 @@ function closeConf() {
 }
 function nextCheck() {
     closeConf();
+    window.__dsLastSubmit = 0; var dsBtn = document.querySelector('#dsForm .btn-submit'); if (dsBtn) { dsBtn.disabled = false; dsBtn.innerHTML = '&#10003; Submit Check'; }   // v2026-12-08 unlock
     resetForm();
     updateCheckBadge();
     renderHistory();
@@ -1358,6 +1400,8 @@ function closeEndRun() {
     document.getElementById('endRunOverlay').classList.remove('show');
 }
 function submitEndRun() {
+    // v2026-12-08: a second tap on End Run within 15 s does nothing (no double Last Pallet Out / archive)
+    if (window.__eorLastSubmit && Date.now() - window.__eorLastSubmit < 15000) return;
     var initEl = document.getElementById('endRunOpInit');
     var init = initEl.value.trim();
     if (!init) {
@@ -1382,6 +1426,7 @@ function submitEndRun() {
                 submittedAt: new Date().toISOString() };
         sendLpo(lpo);
     }
+    window.__eorLastSubmit = Date.now();
     var completedRun = {
         runInfo: runInfo,
         checks: checksData,
@@ -1431,7 +1476,7 @@ function startNextRun() {
     document.getElementById('jobNum').value    = '';
     document.getElementById('pkgConfig').value = '';
     document.getElementById('runDate').value   = isoToday();
-    TRAY_IDS.concat(['wrapCodeLetter', 'wrapCodePrintDate']).forEach(function (id) { var el = document.getElementById(id); el.value = ''; el.dataset.changed = ''; });
+    TRAY_IDS.concat(['wrapCodeLetter', 'wrapCodePrintDate', 'wrapDateCode', 'canDateCode']).forEach(function (id) { var el = document.getElementById(id); el.value = ''; el.dataset.changed = ''; });
     document.getElementById('wrapDateCodeType').value = '';
     onConfigChange();
     resetForm();
@@ -1478,7 +1523,7 @@ function loadLpoRuns() {
             if (!Array.isArray(list)) list = [];
             // Feed returns raw Runs items (field_1 job, field_2 batch, field_10 beer, field_43 filler end); choice columns come as {Value}.
             function v(x) { return (x && typeof x === 'object' && 'Value' in x) ? (x.Value || '') : (x == null ? '' : String(x)); }
-            lpoRuns = list.map(function(r) { return { id: r.ID || r.Id || r.id, job: v(r.field_1 || r.job), batch: v(r.field_2 || r.batch), beer: v(r.field_10 || r.beer), pkgConfig: v(r.PkgConfig || r.pkgConfig), fillerEnd: v(r.field_43 || r.fillerEnd), runDate: v(r.RunDate || r.runDate).slice(0, 10), status: v(r.RunStatus || r.status) }; })
+            lpoRuns = list.map(function(r) { return { id: r.ID || r.Id || r.id, job: v(r.field_1 || r.job), batch: v(r.field_2 || r.batch), beer: v(r.field_10 || r.beer), pkgConfig: v(r.PkgConfig || r.pkgConfig), fillerEnd: v(r.field_43 || r.fillerEnd), runDate: v(r.RunDate || r.runDate).slice(0, 10), datePackaged: v(r.DatePackaged || r.datePackaged).slice(0, 10), status: v(r.RunStatus || r.status) }; })
                 .filter(function(r) { return r.id && !/^TEST-/i.test(r.job); });
             renderLpoRuns();
         })
@@ -1496,7 +1541,8 @@ function renderLpoRuns() {
     lpoShowMsg(guess.length === 1 ? 'Your run looks like the highlighted one. Check it, then enter the time.' : 'Tap your run.', false);
     box.innerHTML = lpoRuns.map(function(r, i) {
         return '<button type="button" class="lpo-run" id="lpoRun' + i + '" onclick="selectLpoRun(' + i + ')"><span class="lpo-dot"></span><span><span class="lpo-main">' +
-            esc(r.batch) + ' &middot; ' + esc(r.job) + '</span><br><span class="lpo-sub">' + esc(r.beer) + ' &middot; ' + esc(r.pkgConfig) +
+            'Run #' + esc(r.id) + ' &middot; ' + esc(r.batch) + ' &middot; ' + esc(r.job) + '</span>' +
+            ((r.datePackaged && r.runDate && r.datePackaged !== r.runDate) ? '<span class="lpo-tag">BACK-DATED ' + esc(fmtMD(r.datePackaged)) + '</span>' : '') + '<br><span class="lpo-sub">' + esc(r.beer) + ' &middot; ' + esc(r.pkgConfig) +
             ' &middot; filler end ' + (r.fillerEnd ? esc(r.fillerEnd) : 'still running') + '</span></span></button>';
     }).join('');
     if (guess.length === 1) selectLpoRun(lpoRuns.indexOf(guess[0]));
