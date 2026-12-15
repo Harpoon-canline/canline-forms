@@ -335,7 +335,7 @@
 <!-- HEADER -->
 <div class="header">
     <div>
-        <h1>Run Start Form <span style="opacity:.6;font-size:12px;font-weight:400">v2026-12-09</span></h1>
+        <h1>Run Start Form <span style="opacity:.6;font-size:12px;font-weight:400">v2026-12-15</span></h1>
         <p>Harpoon Can Line &mdash; Fill at Qualification</p>
     </div>
     <div class="header-badge">FORM 1 OF 3</div>
@@ -903,7 +903,11 @@ const CANS_PER_CASE = {
     '19.2oz 6/4 PT SLV':     24
 };
 
-const LS_KEY = 'harpoon_run_start_v1';
+// v2026-12-15 SAFE TEST MODE: open the page with ?test=1 in the address. Everything works as normal,
+// but NOTHING is sent to SharePoint: Submit shows the exact data that WOULD be sent. Test entries are
+// saved under their own keys on this tablet, so they never mix with (or clear) a live run.
+const TEST_MODE = new URLSearchParams(location.search).get('test') === '1';
+const LS_KEY = TEST_MODE ? 'harpoon_run_start_v1_TEST' : 'harpoon_run_start_v1';
 
 // ─────────────────────────────────────────────
 // POWER AUTOMATE FLOW ENDPOINT
@@ -1043,6 +1047,7 @@ function setNitro(val) {
 // INIT
 // ─────────────────────────────────────────────
 document.addEventListener('DOMContentLoaded', () => {
+    if (TEST_MODE) showTestBanner();   // v2026-12-15
     pendingBanner(); pendingFlush();   // 2026-11-20b
     initDate();
     setNitro('N');
@@ -1274,6 +1279,8 @@ function submitToFlow(data) {
                             if (payload[f] !== undefined && payload[f] !== '') payload[f] = parseFloat(payload[f]);
             });
             intFields.concat(numFields).forEach(f => { if (payload[f] === '') delete payload[f]; });
+    // v2026-12-15 TEST MODE: show exactly what would be sent, send nothing
+    if (TEST_MODE) { showTestPayload(payload); return; }
     // 2026-11-20b: queued + retried; the Hourly page keeps retrying it after the crew moves on
     pendingAdd('runstart', FLOW_URL, payload, 'Run Start ' + (data.batchNum || ''));
     pendingFlush();
@@ -1283,7 +1290,7 @@ function submitToFlow(data) {
 // Every Run Start / hourly send goes through one queue saved on this tablet (shared by both pages).
 // Sends go in order (Run Start before its hours); a failed send stays queued and is retried on page
 // load, every 2 minutes, and when the connection comes back. Nothing is lost if WiFi drops.
-var LS_PENDING = 'harpoon_pending_sends_v1';
+var LS_PENDING = TEST_MODE ? 'harpoon_pending_sends_v1_TEST' : 'harpoon_pending_sends_v1';   // v2026-12-15: test mode has its own queue
 var pendingBusy = null;
 function pendingGet() { try { return JSON.parse(localStorage.getItem(LS_PENDING)) || []; } catch (e) { return []; } }
 function pendingSet(q) { localStorage.setItem(LS_PENDING, JSON.stringify(q)); }
@@ -1302,6 +1309,7 @@ function pendingBanner() {
 }
 // Sends queued items oldest first; stops at the first failure. Resolves to the number still waiting.
 function pendingFlush() {
+    if (TEST_MODE) return Promise.resolve(0);   // v2026-12-15: test mode never sends
     if (pendingBusy) return pendingBusy;
     pendingBusy = new Promise(function (resolve) {
         (function next() {
@@ -1433,7 +1441,39 @@ function closeConf() {
 }
 
 function nextForm() {
-    window.location.href = 'Hourly_Checkin_Form.html';
+    window.location.href = 'Hourly_Checkin_Form.html' + (TEST_MODE ? '?test=1' : '');   // v2026-12-15: a test stays a test
+}
+
+// v2026-12-15 SAFE TEST MODE helpers
+function showTestBanner() {
+    document.title = 'TEST - ' + document.title;
+    var b = document.createElement('div');
+    b.id = 'testModeBar';
+    b.style.cssText = 'position:sticky;top:0;z-index:9999;background:#b00020;color:#fff;font-weight:800;font-size:16px;text-align:center;padding:10px 12px;letter-spacing:.5px;';
+    b.textContent = 'TEST MODE - nothing is sent to SharePoint. Test entries are kept apart from the live run. Remove ?test=1 from the address to go live.';
+    document.body.insertBefore(b, document.body.firstChild);
+}
+function showTestPayload(payload) {
+    console.log('TEST MODE - would send:', payload);
+    var box = document.getElementById('testPayload');
+    if (!box) {
+        box = document.createElement('div');
+        box.id = 'testPayload';
+        box.style.cssText = 'position:fixed;left:12px;right:12px;bottom:12px;max-height:45vh;overflow:auto;z-index:10000;background:#fff;border:3px solid #b00020;border-radius:10px;padding:10px 12px;box-shadow:0 4px 18px rgba(0,0,0,.25);font-size:13px;';
+        document.body.appendChild(box);
+    }
+    box.innerHTML = '';
+    var h = document.createElement('div');
+    h.style.cssText = 'font-weight:800;color:#b00020;margin-bottom:6px;';
+    h.textContent = 'TEST MODE: this is exactly what would be sent to SharePoint. NOTHING was sent.';
+    var close = document.createElement('button');
+    close.type = 'button'; close.textContent = 'Close';
+    close.style.cssText = 'float:right;padding:6px 12px;font-weight:700;';
+    close.onclick = function () { box.remove(); };
+    var pre = document.createElement('pre');
+    pre.style.cssText = 'white-space:pre-wrap;word-break:break-word;margin:0;';
+    pre.textContent = JSON.stringify(payload, null, 2);
+    box.appendChild(close); box.appendChild(h); box.appendChild(pre);
 }
 
 // 2026-11-24 STALE-DATE GUARD: a Run Start page left open from an earlier day (or opened from an
