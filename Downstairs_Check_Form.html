@@ -190,7 +190,7 @@ textarea      { resize: vertical; min-height: 70px; }
 <!-- HEADER -->
 <div class="hdr">
     <div class="hdr-left">
-        <h1>Downstairs Check <span style="opacity:.6;font-size:12px;font-weight:400">v2026-12-09</span></h1>
+        <h1>Downstairs Check <span style="opacity:.6;font-size:12px;font-weight:400">v2026-12-15</span></h1>
         <p>Harpoon Can Line &mdash; Pages 6&ndash;7 &mdash; Fill Every Hour</p>
     </div>
     <div class="hour-badge" id="checkBadge">CHECK &mdash;</div>
@@ -631,9 +631,15 @@ textarea      { resize: vertical; min-height: 70px; }
 </div>
 <script>
 // ── CONSTANTS ─────────────────────────────────────────────
-var LS_RUNINFO  = 'harpoon_downstairs_run_v1';
-var LS_CHECKS   = 'harpoon_downstairs_v1';
-var LS_COMPLETED = 'harpoon_downstairs_completed_v1';
+// v2026-12-15 SAFE TEST MODE: open the page with ?test=1. Everything works as normal, but NOTHING is
+// sent to SharePoint (checks and Last Pallet Out show the exact data that WOULD be sent). Test data lives
+// under its own keys on this tablet, so it never mixes with or clears a live downstairs run.
+// The Last Pallet Out run list is still READ from SharePoint (read-only) so the screen can be tested.
+var TEST_MODE = new URLSearchParams(location.search).get('test') === '1';
+var TSFX      = TEST_MODE ? '_TEST' : '';
+var LS_RUNINFO  = 'harpoon_downstairs_run_v1' + TSFX;
+var LS_CHECKS   = 'harpoon_downstairs_v1' + TSFX;
+var LS_COMPLETED = 'harpoon_downstairs_completed_v1' + TSFX;
 // Same 17 package configurations used on the Run Start form (Can_Line_Run_Log.xlsx SpeedRef),
 // kept here as plain names only — this form doesn't need rated speed, just the label
 // so Batch/Job/Config records match what upstairs recorded.
@@ -781,6 +787,7 @@ var dtRowCount   = 0;
 var editingIndex = null;
 // ── INIT ──────────────────────────────────────────────────
 window.onload = function() {
+    if (TEST_MODE) showTestBanner();   // v2026-12-15
     try { retryPendingLpo(); } catch (e) {}
     try {
         populateConfigDropdowns();
@@ -1243,6 +1250,7 @@ function onSubmit(e) {
   // this same check (or a browser refresh reloading from localStorage) still
   // knows which SharePoint row to update instead of minting a new one.
   function submitToFlowDownstairs(data, isEdit) {
+                  if (TEST_MODE) { showTestPayload(data, 'Downstairs check ' + (data.checkNum || '') + (isEdit ? ' (edit)' : '')); return; }   // v2026-12-15: show, never send
                   fetch(FLOW_URL_DOWNSTAIRS, {
                                       method: 'POST',
                                       headers: {'Content-Type': 'application/json'},
@@ -1499,7 +1507,7 @@ function endDay() {
 // Both URLs stay empty until the flows are built; the screen then says the list is not set up yet.
 const LPO_FEED_URL = 'https://default5328b7ec2d7849d9a10e7c197feb0b.0c.environment.api.powerplatform.com:443/powerautomate/automations/direct/cu/17/workflows/19d0019215654aeb9d30c91ad04a7f74/triggers/manual/paths/invoke?api-version=1&sp=%2Ftriggers%2Fmanual%2Frun&sv=1.0&sig=ObjUri05ckULUO6G4fmYz63ySsl6MRRmnvpkfuLraIU';   // flow: Last Pallet Out - Runs Needing (read-only), returns { runs: [...] }
 const LPO_FLOW_URL = 'https://default5328b7ec2d7849d9a10e7c197feb0b.0c.environment.api.powerplatform.com:443/powerautomate/automations/direct/cu/10/workflows/a65c2f797480493a86e80124fd41cae6/triggers/manual/paths/invoke?api-version=1&sp=%2Ftriggers%2Fmanual%2Frun&sv=1.0&sig=jw3v6b5U75D8uf8-ommmr3tQw84KSDLLd-QPBCyYfLs';   // flow: Last Pallet Out to SharePoint
-var LS_LPO_PENDING = 'harpoon_downstairs_lpo_pending_v1';
+var LS_LPO_PENDING = 'harpoon_downstairs_lpo_pending_v1' + TSFX;   // v2026-12-15: test mode has its own
 var lpoRuns = [], lpoSelected = null;
 // Job # mask: digits only, dash added after the 4th digit, max 4 + 5 digits. Typing 202621181 gives 2026-21181.
 function fmtJob(el) {
@@ -1572,6 +1580,7 @@ function lpoTimeCheck() {
     return true;
 }
 function sendLpo(lpo) {
+    if (TEST_MODE) { showTestPayload(lpo, 'Last Pallet Out'); return; }   // v2026-12-15: show, never send
     if (!LPO_FLOW_URL) { savePendingLpo(lpo); showErr('Last Pallet Out for ' + lpo.batchNum + ' not sent: flow not connected yet. Saved on this tablet -- tell your supervisor.'); return; }
     fetch(LPO_FLOW_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(lpo) })
         .then(function(r) { if (!r.ok) throw new Error('HTTP ' + r.status); })
@@ -1583,6 +1592,7 @@ function savePendingLpo(lpo) {
     localStorage.setItem(LS_LPO_PENDING, JSON.stringify(q));
 }
 function retryPendingLpo() {
+    if (TEST_MODE) return;   // v2026-12-15: test mode never sends
     var q = []; try { q = JSON.parse(localStorage.getItem(LS_LPO_PENDING)) || []; } catch (e) {}
     if (!q.length || !LPO_FLOW_URL) return;
     q.forEach(function(lpo) {
@@ -1594,6 +1604,37 @@ function retryPendingLpo() {
             })
             .catch(function() { showErr('A saved Last Pallet Out (' + lpo.batchNum + ') still has not reached SharePoint -- tell your supervisor.'); });
     });
+}
+// v2026-12-15 SAFE TEST MODE helpers
+function showTestBanner() {
+    document.title = 'TEST - ' + document.title;
+    var b = document.createElement('div');
+    b.id = 'testModeBar';
+    b.style.cssText = 'position:sticky;top:0;z-index:9999;background:#b00020;color:#fff;font-weight:800;font-size:16px;text-align:center;padding:10px 12px;letter-spacing:.5px;';
+    b.textContent = 'TEST MODE - nothing is sent to SharePoint. Test entries are kept apart from the live run. Remove ?test=1 from the address to go live.';
+    document.body.insertBefore(b, document.body.firstChild);
+}
+function showTestPayload(payload, what) {
+    console.log('TEST MODE - would send (' + what + '):', payload);
+    var box = document.getElementById('testPayload');
+    if (!box) {
+        box = document.createElement('div');
+        box.id = 'testPayload';
+        box.style.cssText = 'position:fixed;left:12px;right:12px;bottom:12px;max-height:45vh;overflow:auto;z-index:10000;background:#fff;border:3px solid #b00020;border-radius:10px;padding:10px 12px;box-shadow:0 4px 18px rgba(0,0,0,.25);font-size:13px;';
+        document.body.appendChild(box);
+    }
+    box.innerHTML = '';
+    var h = document.createElement('div');
+    h.style.cssText = 'font-weight:800;color:#b00020;margin-bottom:6px;';
+    h.textContent = 'TEST MODE (' + what + '): this is exactly what would be sent to SharePoint. NOTHING was sent.';
+    var close = document.createElement('button');
+    close.type = 'button'; close.textContent = 'Close';
+    close.style.cssText = 'float:right;padding:6px 12px;font-weight:700;';
+    close.onclick = function () { box.remove(); };
+    var pre = document.createElement('pre');
+    pre.style.cssText = 'white-space:pre-wrap;word-break:break-word;margin:0;';
+    pre.textContent = JSON.stringify(payload, null, 2);
+    box.appendChild(close); box.appendChild(h); box.appendChild(pre);
 }
 function showErr(msg) {
     var el = document.getElementById('errBar');
