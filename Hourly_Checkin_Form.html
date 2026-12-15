@@ -248,7 +248,7 @@
 <div class="hdr">
     <div class="hdr-left">
         <h1>Hourly Check-In</h1>
-        <p>Harpoon Can Line &mdash; Fill at End of Each Hour <span style="opacity:.6;font-size:12px">&middot; v2026-12-11</span></p>
+        <p>Harpoon Can Line &mdash; Fill at End of Each Hour <span style="opacity:.6;font-size:12px">&middot; v2026-12-15</span></p>
     </div>
     <div class="hour-badge" id="hourBadge">HOUR &mdash;</div>
 </div>
@@ -1029,8 +1029,14 @@
 
 <script>
 // ── CONSTANTS ─────────────────────────────────────────────
-var LS_RUN    = 'harpoon_run_start_v1';
-var LS_HOURLY = 'harpoon_hourly_v1';
+// v2026-12-15 SAFE TEST MODE: open the page with ?test=1. Everything works as normal, but NOTHING is
+// sent to SharePoint (hourly entries and End of Run show the exact data that WOULD be sent). Test data
+// lives under its own keys on this tablet, so it never mixes with or clears a live run.
+var TEST_MODE = new URLSearchParams(location.search).get('test') === '1';
+var TSFX      = TEST_MODE ? '_TEST' : '';
+var LS_RUN     = 'harpoon_run_start_v1' + TSFX;
+var LS_HOURLY  = 'harpoon_hourly_v1' + TSFX;
+var LS_ARCHIVE = 'harpoon_completed_runs_v1' + TSFX;
     const FLOW_URL_HOURLY = 'https://default5328b7ec2d7849d9a10e7c197feb0b.0c.environment.api.powerplatform.com:443/powerautomate/automations/direct/cu/28/workflows/5c14c0a6a7194e3c8350a5cd1177971b/triggers/manual/paths/invoke?api-version=1&sp=%2Ftriggers%2Fmanual%2Frun&sv=1.0&sig=fNVvXcEWajCiXSeb58s3dv-SX3OdIqLnhrchHJHn6hA';
     const FLOW_URL_EOR = 'https://default5328b7ec2d7849d9a10e7c197feb0b.0c.environment.api.powerplatform.com:443/powerautomate/automations/direct/cu/25/workflows/b37f0d68ec8943218a5c881589ddd72f/triggers/manual/paths/invoke?api-version=1&sp=%2Ftriggers%2Fmanual%2Frun&sv=1.0&sig=8lTYpN0fVSJOAs6sZLHkn3OZMsaut0zuUyWqBUdLrh0';
 
@@ -1056,6 +1062,7 @@ var eorTotalRunMinutes = 0;  // total elapsed run minutes (logged hours + final 
 
 // ── INIT ──────────────────────────────────────────────────
 window.onload = function() {
+    if (TEST_MODE) showTestBanner();   // v2026-12-15
     try {
         loadRunContext();
         loadHourlyHistory();
@@ -1075,7 +1082,7 @@ window.onload = function() {
 // Every Run Start / hourly send goes through one queue saved on this tablet (shared by both pages).
 // Sends go in order (Run Start before its hours); a failed send stays queued and is retried on page
 // load, every 2 minutes, and when the connection comes back. Nothing is lost if WiFi drops.
-var LS_PENDING = 'harpoon_pending_sends_v1';
+var LS_PENDING = 'harpoon_pending_sends_v1' + TSFX;   // v2026-12-15: test mode has its own queue
 var pendingBusy = null;
 function pendingGet() { try { return JSON.parse(localStorage.getItem(LS_PENDING)) || []; } catch (e) { return []; } }
 function pendingSet(q) { localStorage.setItem(LS_PENDING, JSON.stringify(q)); }
@@ -1094,6 +1101,7 @@ function pendingBanner() {
 }
 // Sends queued items oldest first; stops at the first failure. Resolves to the number still waiting.
 function pendingFlush() {
+    if (TEST_MODE) return Promise.resolve(0);   // v2026-12-15: test mode never sends
     if (pendingBusy) return pendingBusy;
     pendingBusy = new Promise(function (resolve) {
         (function next() {
@@ -1647,8 +1655,11 @@ function onSubmit(ev) {
                     setOptionalNum(payload, 'pressurePsi');
                     if (isNitroRun()) { delete payload.shakenDO; }  // no Shaken DO on N2 runs -- leave it blank, not 0
                             // 2026-11-20b: queued + retried (was a single send; a WiFi drop lost hour 1 of REC17 on 11/19)
+                            if (TEST_MODE) { showTestPayload(payload, 'Hour ' + data.hourNum); }   // v2026-12-15: show, never send
+                            else {
                             pendingAdd('hourly', FLOW_URL_HOURLY, payload, 'Hour ' + data.hourNum + ' ' + (data.batchNum || ''));
                             pendingFlush();
+                            }
             }
 
     // --- SUBMIT TO POWER AUTOMATE (End of Run) ---
@@ -1662,6 +1673,7 @@ function onSubmit(ev) {
     setOptionalNum(payload, 'fcN2Ppb');
     setOptionalNum(payload, 'fcPressurePsi');
     if (isNitroRun()) { delete payload.fcShakenDO; }  // no Shaken DO on N2 runs -- leave it blank, not 0
+        if (TEST_MODE) { showTestPayload(payload, 'End of Run'); return Promise.resolve(); }   // v2026-12-15: show, never send
         return fetch(FLOW_URL_EOR, {
     method: 'POST',
             headers: { 'Content-Type': 'application/json' },
@@ -2319,12 +2331,12 @@ function submitEOR() {
         };
 
         // Append to archive
-        var archiveRaw = localStorage.getItem('harpoon_completed_runs_v1');
+        var archiveRaw = localStorage.getItem(LS_ARCHIVE);
         var archive    = [];
         if (archiveRaw) { try { archive = JSON.parse(archiveRaw); } catch(e3) {} }
         archive.push(completedRun);
         archive = archive.slice(-30);   // 2026-11-20: keep the last 30 runs on the tablet (older ones are in SharePoint)
-        localStorage.setItem('harpoon_completed_runs_v1', JSON.stringify(archive));
+        localStorage.setItem(LS_ARCHIVE, JSON.stringify(archive));
 
     var eorSubmitBtn = document.querySelector('.btn-eor-submit');
     var eorErrBox    = document.getElementById('eorSubmitErr');
@@ -2395,7 +2407,39 @@ function showFinalConf(eor, run) {
 }
 
 function goToRunStart() {
-    window.location.href = 'Run_Start_Form.html';
+    window.location.href = 'Run_Start_Form.html' + (TEST_MODE ? '?test=1' : '');   // v2026-12-15: a test stays a test
+}
+
+// v2026-12-15 SAFE TEST MODE helpers
+function showTestBanner() {
+    document.title = 'TEST - ' + document.title;
+    var b = document.createElement('div');
+    b.id = 'testModeBar';
+    b.style.cssText = 'position:sticky;top:0;z-index:9999;background:#b00020;color:#fff;font-weight:800;font-size:16px;text-align:center;padding:10px 12px;letter-spacing:.5px;';
+    b.textContent = 'TEST MODE - nothing is sent to SharePoint. Test entries are kept apart from the live run. Remove ?test=1 from the address to go live.';
+    document.body.insertBefore(b, document.body.firstChild);
+}
+function showTestPayload(payload, what) {
+    console.log('TEST MODE - would send (' + what + '):', payload);
+    var box = document.getElementById('testPayload');
+    if (!box) {
+        box = document.createElement('div');
+        box.id = 'testPayload';
+        box.style.cssText = 'position:fixed;left:12px;right:12px;bottom:12px;max-height:45vh;overflow:auto;z-index:10000;background:#fff;border:3px solid #b00020;border-radius:10px;padding:10px 12px;box-shadow:0 4px 18px rgba(0,0,0,.25);font-size:13px;';
+        document.body.appendChild(box);
+    }
+    box.innerHTML = '';
+    var h = document.createElement('div');
+    h.style.cssText = 'font-weight:800;color:#b00020;margin-bottom:6px;';
+    h.textContent = 'TEST MODE (' + what + '): this is exactly what would be sent to SharePoint. NOTHING was sent.';
+    var close = document.createElement('button');
+    close.type = 'button'; close.textContent = 'Close';
+    close.style.cssText = 'float:right;padding:6px 12px;font-weight:700;';
+    close.onclick = function () { box.remove(); };
+    var pre = document.createElement('pre');
+    pre.style.cssText = 'white-space:pre-wrap;word-break:break-word;margin:0;';
+    pre.textContent = JSON.stringify(payload, null, 2);
+    box.appendChild(close); box.appendChild(h); box.appendChild(pre);
 }
 
 function endDay() {
@@ -2447,20 +2491,20 @@ function showDebug() {
     var lines = [];
     lines.push('Storage state on this tablet - ' + new Date().toLocaleString());
     lines.push('');
-    lines.push('=== CURRENT RUN START (harpoon_run_start_v1) ===');
-    var rs = read('harpoon_run_start_v1');
+    lines.push('=== CURRENT RUN START (' + LS_RUN + ') ===');
+    var rs = read(LS_RUN);
     if (rs === undefined) lines.push('(not found)'); else render(rs, '  ', lines);
     lines.push('');
-    var hr = read('harpoon_hourly_v1');
-    lines.push('=== HOURLY ENTRIES THIS RUN (harpoon_hourly_v1)' + (Array.isArray(hr) ? ' - ' + hr.length + ' saved' : '') + ' ===');
+    var hr = read(LS_HOURLY);
+    lines.push('=== HOURLY ENTRIES THIS RUN (' + LS_HOURLY + ')' + (Array.isArray(hr) ? ' - ' + hr.length + ' saved' : '') + ' ===');
     if (hr === undefined) lines.push('(not found)');
     else if (Array.isArray(hr)) {
         if (!hr.length) lines.push('(none)');
         for (var h = 0; h < hr.length; h++) { lines.push('--- Hour ' + (hr[h].hourNum != null ? hr[h].hourNum : h + 1) + ' ---'); render(hr[h], '  ', lines); }
     } else render(hr, '  ', lines);
     lines.push('');
-    var pq = read('harpoon_pending_sends_v1');
-    lines.push('=== WAITING TO REACH SHAREPOINT (harpoon_pending_sends_v1)' + (Array.isArray(pq) ? ' - ' + pq.length : '') + ' ===');
+    var pq = read(LS_PENDING);
+    lines.push('=== WAITING TO REACH SHAREPOINT (' + LS_PENDING + ')' + (Array.isArray(pq) ? ' - ' + pq.length : '') + ' ===');
     if (pq === undefined || (Array.isArray(pq) && !pq.length)) lines.push('(nothing waiting - everything has been sent)');
     else if (Array.isArray(pq)) {
         for (var q = 0; q < pq.length; q++) {
@@ -2469,8 +2513,8 @@ function showDebug() {
         }
     } else render(pq, '  ', lines);
     lines.push('');
-    var ar = read('harpoon_completed_runs_v1');
-    lines.push('=== ARCHIVED CLOSED RUNS (harpoon_completed_runs_v1)' + (Array.isArray(ar) ? ' - ' + ar.length + ' kept (last 30)' : '') + ' ===');
+    var ar = read(LS_ARCHIVE);
+    lines.push('=== ARCHIVED CLOSED RUNS (' + LS_ARCHIVE + ')' + (Array.isArray(ar) ? ' - ' + ar.length + ' kept (last 30)' : '') + ' ===');
     if (ar === undefined) lines.push('(not found)');
     else if (Array.isArray(ar)) {
         for (var a = ar.length - 1; a >= 0; a--) {   // newest first
