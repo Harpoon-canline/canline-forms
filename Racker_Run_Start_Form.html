@@ -346,7 +346,7 @@
 <div class="header">
     <div>
         <h1>Racker Run Start</h1>
-        <p>Harpoon Racking Line &mdash; Fill at Qualification (one per keg size) <span style="opacity:.6;font-size:12px">&middot; v2026-12-08</span></p>
+        <p>Harpoon Racking Line &mdash; Fill at Qualification (one per keg size) <span style="opacity:.6;font-size:12px">&middot; v2026-12-15</span></p>
     </div>
     <div class="header-badge">FORM 1 OF 3</div>
 </div>
@@ -639,7 +639,12 @@
 // Multi-beer rows go in payload.Beers -> the flow writes them to RackRunBeers with the new RunID.
 // ─────────────────────────────────────────────
 const FLOW_URL = 'https://default5328b7ec2d7849d9a10e7c197feb0b.0c.environment.api.powerplatform.com:443/powerautomate/automations/direct/cu/05/workflows/4e1f370c6dee4f42a180c5a6ceb3debe/triggers/manual/paths/invoke?api-version=1&sp=%2Ftriggers%2Fmanual%2Frun&sv=1.0&sig=a_ifqow5E9vIp1AxCwAk_GUr8iE04F2aNR0SaJSGdes';
-const LS_KEY   = 'harpoon_racker_run_v1';
+// v2026-12-15 SAFE TEST MODE: open the page with ?test=1. Everything works as normal, but NOTHING is sent to
+// SharePoint (Submit shows the exact data that WOULD be sent). Test data lives under its own keys on this
+// tablet, so it never mixes with or clears a live run.
+const TEST_MODE = new URLSearchParams(location.search).get('test') === '1';
+const TSFX = TEST_MODE ? '_TEST' : '';
+const LS_KEY   = 'harpoon_racker_run_v1' + TSFX;
 
 // Rated speed (kegs/hr) and gallons per keg by size — Kyle 10/8
 const SIZES = {
@@ -901,8 +906,9 @@ function onSubmit(e) {
     showConf(data);
 }
 function submitToFlow(data) {
-    if (!FLOW_URL) { console.warn('Racker Run Start flow URL not configured — skipping submit.'); return; }
+    if (!FLOW_URL && !TEST_MODE) { console.warn('Racker Run Start flow URL not configured — skipping submit.'); return; }
     const payload = Object.assign({}, data); delete payload._ts;
+    if (TEST_MODE) { showTestPayload(payload, 'Racker Run Start'); return; }   // v2026-12-15: show, never send
     fetch(FLOW_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) })
         .catch(err => console.error('Racker Run Start submit failed (data is still saved on this tablet):', err));
 }
@@ -947,10 +953,44 @@ function showConf(d) {
 function closeConf() { $('overlay').classList.remove('show');
     // v2026-12-08: Edit re-opens the form - unlock Submit so a real correction can be sent
     window.__rkLastSubmit = 0; var rkBtn = document.querySelector('#form .btn-submit'); if (rkBtn) { rkBtn.disabled = false; rkBtn.innerHTML = '&#10003; Submit Run Start'; } }
-function nextForm() { window.location.href = 'Racker_Hourly_Form.html'; }
+function nextForm() { window.location.href = 'Racker_Hourly_Form.html' + (TEST_MODE ? '?test=1' : ''); }   // v2026-12-15: a test stays a test
+
+// v2026-12-15 SAFE TEST MODE helpers
+function showTestBanner() {
+    document.title = 'TEST - ' + document.title;
+    var b = document.createElement('div');
+    b.id = 'testModeBar';
+    b.style.cssText = 'position:sticky;top:0;z-index:9999;background:#b00020;color:#fff;font-weight:800;font-size:16px;text-align:center;padding:10px 12px;letter-spacing:.5px;';
+    b.textContent = 'TEST MODE - nothing is sent to SharePoint. Test entries are kept apart from the live run. Remove ?test=1 from the address to go live.';
+    document.body.insertBefore(b, document.body.firstChild);
+}
+function showTestPayload(payload, what) {
+    console.log('TEST MODE - would send (' + what + '):', payload);
+    var box = document.getElementById('testPayload');
+    if (!box) {
+        box = document.createElement('div');
+        box.id = 'testPayload';
+        box.style.cssText = 'position:fixed;left:12px;right:12px;bottom:12px;max-height:45vh;overflow:auto;z-index:10000;background:#fff;border:3px solid #b00020;border-radius:10px;padding:10px 12px;box-shadow:0 4px 18px rgba(0,0,0,.25);font-size:13px;';
+        document.body.appendChild(box);
+    }
+    box.innerHTML = '';
+    var h = document.createElement('div');
+    h.style.cssText = 'font-weight:800;color:#b00020;margin-bottom:6px;';
+    h.textContent = 'TEST MODE (' + what + '): this is exactly what would be sent to SharePoint. NOTHING was sent.';
+    var close = document.createElement('button');
+    close.type = 'button'; close.textContent = 'Close';
+    close.style.cssText = 'float:right;padding:6px 12px;font-weight:700;';
+    close.onclick = function () { box.remove(); };
+    var pre = document.createElement('pre');
+    pre.style.cssText = 'white-space:pre-wrap;word-break:break-word;margin:0;';
+    pre.textContent = JSON.stringify(payload, null, 2);
+    box.appendChild(close); box.appendChild(h); box.appendChild(pre);
+}
+
 
 // ── init ──
 document.addEventListener('DOMContentLoaded', () => {
+    if (TEST_MODE) showTestBanner();   // v2026-12-15
     $('runDate').value = isoToday(); $('dateCode').value = isoToday();
     $('julianShow').textContent = julianToday();
     // Qualification Time is NOT pre-filled from the tablet clock (same as Can Line): the operator enters the real time
