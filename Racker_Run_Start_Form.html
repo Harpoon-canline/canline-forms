@@ -346,7 +346,7 @@
 <div class="header">
     <div>
         <h1>Racker Run Start</h1>
-        <p>Harpoon Racking Line &mdash; Fill at Qualification (one per keg size) <span style="opacity:.6;font-size:12px">&middot; v2026-12-15</span></p>
+        <p>Harpoon Racking Line &mdash; Fill at Qualification (one per keg size) <span style="opacity:.6;font-size:12px">&middot; v2026-12-16</span></p>
     </div>
     <div class="header-badge">FORM 1 OF 3</div>
 </div>
@@ -528,9 +528,11 @@
                 <div class="fg"><label for="mm2co2">MM2 TP CO2 <span class="req">*</span></label><input type="number" id="mm2co2" step="0.01" placeholder="vols" required></div>
                 <div class="fg"><label for="mm2do">MM2 TP DO <span class="req">*</span></label><input type="number" id="mm2do" step="1" placeholder="ppb" required></div>
             </div>
-            <div class="row col-2" id="nitroRow" style="display:none">
+            <div class="row col-3" id="nitroRow" style="display:none">
                 <div class="fg"><label for="n2">N2 (ppb) <span class="req">*</span></label><input type="number" id="n2" step="0.01" placeholder="e.g. 1.2"></div>
                 <div class="fg"><label for="psi">Pressure (psi) <span class="req">*</span></label><input type="number" id="psi" step="0.1" placeholder="psi"></div>
+                <!-- v2026-12-16 (Rachel 3): tank N2, OPTIONAL (blank stays blank, never 0). Saves to RackRuns.TankN2 -->
+                <div class="fg"><label for="tankN2">Tank N2 (ppm) <span style="font-weight:400;font-style:italic;text-transform:none">&#8212; optional</span></label><input type="number" id="tankN2" step="0.01" min="0" placeholder="leave blank if none"></div>
             </div>
             <hr class="divider">
             <div class="row col-3">
@@ -670,7 +672,7 @@ function setNitro(v) {
     $('nitroY').className = 'yn-btn' + (v==='Y'?' yes':''); $('nitroN').className = 'yn-btn' + (v==='N'?' no':'');
     $('nitroRow').style.display = v==='Y' ? '' : 'none';
     $('n2').required = $('psi').required = (v==='Y');
-    if (v!=='Y') { $('n2').value=''; $('psi').value=''; }
+    if (v!=='Y') { $('n2').value=''; $('psi').value=''; $('tankN2').value=''; }   // v2026-12-16: + tankN2
 }
 
 function onSize() {
@@ -867,6 +869,7 @@ function collect() {
         BeerTemp: num('beerTemp'), TankCO2: num('tankCO2'), TankDO: num('tankDO'),
         MM1TPCO2Start: num('mm1co2'), MM1TPDOStart: num('mm1do'), MM2TPCO2Start: num('mm2co2'), MM2TPDOStart: num('mm2do'),
         IsNitro: vals.nitro === 'Y', N2ppbStart: num('n2'), PressurePSIStart: num('psi'),
+        TankN2: vals.nitro === 'Y' ? num('tankN2') : null,   // v2026-12-16 Rachel 3 (ppm, optional)
         PreFilter: $('preFilter').value, HazeEBC: num('haze'), StartupConductivity: num('cond'),
         BBTHeadPressureStart: num('bbtHP'),
         HeadPressureOnBBT: vals.hpOn || null, BeerRecirced: vals.recirc || null, LabSamplesTaken: vals.lab || null,
@@ -938,7 +941,7 @@ function showConf(d) {
         ['Date', d.RunDate], ['Julian Date', d.JulianDate], ['Date Code', d.DateCodeType + ' ' + d.DateCode], ['Sticker Code', d.CodeText],
         ['Qualification Time', d.QualTime], ['Pre-Filter', d.PreFilter],
         ['Nitrogen Run', d.IsNitro ? 'Yes' : 'No'],
-        ...(d.IsNitro ? [['N2 / Pressure', dash(d.N2ppbStart) + ' ppb / ' + dash(d.PressurePSIStart) + ' psi']] : []),
+        ...(d.IsNitro ? [['N2 / Pressure', dash(d.N2ppbStart) + ' ppb / ' + dash(d.PressurePSIStart) + ' psi'], ['Tank N2', d.TankN2 == null ? '—' : d.TankN2 + ' ppm']] : []),   // v2026-12-16: + Tank N2
         ['Tank CO2 / DO', dash(d.TankCO2) + ' / ' + dash(d.TankDO)],
         ['MM1 CO2 / DO', dash(d.MM1TPCO2Start) + ' / ' + dash(d.MM1TPDOStart)],
         ['MM2 CO2 / DO', dash(d.MM2TPCO2Start) + ' / ' + dash(d.MM2TPDOStart)],
