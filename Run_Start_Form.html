@@ -335,7 +335,7 @@
 <!-- HEADER -->
 <div class="header">
     <div>
-        <h1>Run Start Form <span style="opacity:.6;font-size:12px;font-weight:400">v2026-12-15</span></h1>
+        <h1>Run Start Form <span style="opacity:.6;font-size:12px;font-weight:400">v2026-12-16</span></h1>
         <p>Harpoon Can Line &mdash; Fill at Qualification</p>
     </div>
     <div class="header-badge">FORM 1 OF 3</div>
@@ -603,7 +603,12 @@
                 </div>
             </div>
 
-            <div class="row col-2" id="nitroRow" style="display:none;">
+            <div class="row col-3" id="nitroRow" style="display:none;">
+                <!-- v2026-12-16 (Rachel 5): tank N2 like tank CO2 / DO. Nitro runs only, OPTIONAL (Day Drifter has no N2 in the tank). Saves to Runs.TankN2 -->
+                <div class="fg">
+                    <label for="tankN2">Tank N2 (ppm) <span class="hint" style="font-style:italic;font-weight:400;text-transform:none;">&#8212; optional</span></label>
+                    <input type="number" id="tankN2" name="tankN2" placeholder="leave blank if none" step="0.01" min="0" inputmode="decimal">
+                </div>
                 <div class="fg">
                     <label for="n2Ppb">N2 (ppb) <span class="req">*</span></label>
                     <input type="number" id="n2Ppb" name="n2Ppb" placeholder="0.00" step="0.01">
@@ -664,6 +669,15 @@
                 <div class="fg">
                     <label for="headPressure">Head Pressure</label>
                     <input type="number" id="headPressure" name="headPressure" placeholder="e.g. 25.0" step="0.1" min="0">
+                </div>
+            </div>
+
+            <!-- v2026-12-16 (Rachel 1): starting flowmeter reading at Run Start. Saves to Runs.FlowStart; End of Run pre-fills it -->
+            <div class="row col-2">
+                <div class="fg">
+                    <label for="flowStart">Flowmeter Start <span class="hint" style="font-style:italic;font-weight:400;text-transform:none;">&#8212; optional</span></label>
+                    <input type="number" id="flowStart" name="flowStart" placeholder="e.g. 1.23" step="0.01" min="0" inputmode="decimal">
+                    <span class="hint">Reading at the start of the run (check the flowmeter was reset)</span>
                 </div>
             </div>
 
@@ -1040,7 +1054,7 @@ function setNitro(val) {
     document.getElementById('shakenDOWrap').style.display = nitro ? 'none' : '';
     n2.required = nitro; psi.required = nitro; shaken.required = !nitro;
     if (nitro) { shaken.value = ''; shaken.classList.remove('error'); }
-    else       { n2.value = ''; psi.value = ''; n2.classList.remove('error'); psi.classList.remove('error'); }
+    else       { n2.value = ''; psi.value = ''; document.getElementById('tankN2').value = ''; n2.classList.remove('error'); psi.classList.remove('error'); }   // v2026-12-16: + tankN2
 }
 
 // ─────────────────────────────────────────────
@@ -1270,7 +1284,7 @@ function submitToFlow(data) {
             if (data.mixPacks !== 'Y') { payload.schedCasesRegular = data.schedCases; payload.schedCasesMix = '0'; }
             payload.mixPacks = (data.mixPacks === 'Y');
             const intFields = ['julianDate', 'ratedCPM', 'ratedUPH', 'schedCases', 'fillerHours', 'schedCasesRegular', 'schedCasesMix'];
-            const numFields = ['beerTemp', 'co2BBT', 'doBBT', 'tpCO2', 'tpDO', 'shakenDO', 'hazeEBC', 'bowlDO', 'bowlCO2', 'bowlBeerTemp', 'headPressure', 'n2Ppb', 'pressurePsi'];
+            const numFields = ['beerTemp', 'co2BBT', 'doBBT', 'tpCO2', 'tpDO', 'shakenDO', 'hazeEBC', 'bowlDO', 'bowlCO2', 'bowlBeerTemp', 'headPressure', 'n2Ppb', 'pressurePsi', 'flowStart', 'tankN2'];   // v2026-12-16: + flowStart, tankN2
             payload.isNitro = (data.isNitro === 'Y');  // Yes/No column in SharePoint wants true/false
             intFields.forEach(f => {
                             if (payload[f] !== undefined && payload[f] !== '') payload[f] = parseInt(payload[f], 10);
@@ -1400,13 +1414,14 @@ function showConf(d) {
         ['DO Can',               d.tpDO],
         ['Pre-Filters',          d.preFilters],
         ['Nitrogen Run',         d.isNitro === 'Y' ? 'Yes' : 'No'],
-        ...(d.isNitro === 'Y' ? [['N2 (ppb)', d.n2Ppb], ['Pressure (psi)', d.pressurePsi]] : [['Shaken DO', d.shakenDO || '—']]),
+        ...(d.isNitro === 'Y' ? [['Tank N2 (ppm)', d.tankN2 || '—'], ['N2 (ppb)', d.n2Ppb], ['Pressure (psi)', d.pressurePsi]] : [['Shaken DO', d.shakenDO || '—']]),
         ['Haze EBC',             d.hazeEBC  || '—'],
         ['Bowl Dump DO',         d.bowlDO   || '0'],
         ['Bowl Dump CO2',        d.bowlCO2  || '0'],
         ['Bowl Dump Temp',       d.bowlBeerTemp || '0'],
         ['Filler Hours',         d.fillerHours  || '—'],
         ['Head Pressure',        d.headPressure || '—'],
+        ['Flowmeter Start',      d.flowStart || '—'],   // v2026-12-16
         ['CO2 on at BBT',        d.co2BbtYN     || '—'],
         ['Filtec / Dud Det.',    cap(d.filtecPF)],
         ['Leaks Under Filler',   cap(d.leaksPF)],
