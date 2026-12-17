@@ -248,7 +248,7 @@
 <div class="hdr">
     <div class="hdr-left">
         <h1>Hourly Check-In</h1>
-        <p>Harpoon Can Line &mdash; Fill at End of Each Hour <span style="opacity:.6;font-size:12px">&middot; v2026-12-15</span></p>
+        <p>Harpoon Can Line &mdash; Fill at End of Each Hour <span style="opacity:.6;font-size:12px">&middot; v2026-12-16</span></p>
     </div>
     <div class="hour-badge" id="hourBadge">HOUR &mdash;</div>
 </div>
@@ -390,6 +390,14 @@
                 <div class="fg">
                     <label for="pressurePsi">Pressure (psi)</label>
                     <input type="number" id="pressurePsi" name="pressurePsi" placeholder="e.g. 30.0" step="0.1">
+                </div>
+            </div>
+
+            <!-- v2026-12-16 (Rachel 2): BBT head pressure every hour, same as the Racker hourly. Saves to HourlyEntries.BBTHeadPressure -->
+            <div class="row c2">
+                <div class="fg">
+                    <label for="bbtHeadPressure">BBT Head Pressure (psi) <span class="req">*</span></label>
+                    <input type="number" id="bbtHeadPressure" name="bbtHeadPressure" placeholder="e.g. 15.0" step="0.1" min="0" inputmode="decimal" required>
                 </div>
             </div>
 
@@ -668,6 +676,7 @@
               <div class="fg">
                 <label for="eorFlowStart">Flowmeter Start</label>
                 <input type="number" id="eorFlowStart" name="eorFlowStart" placeholder="e.g. 1.23" step="0.01">
+                <span class="hint">From Run Start. If different, edit</span>
               </div>
               <div class="fg">
                 <label for="eorFlowEnd">Flowmeter End</label>
@@ -1613,6 +1622,7 @@ function onSubmit(ev) {
             canCO2:        document.getElementById('canCO2').value,
             n2Ppb:         isNitroRun() ? document.getElementById('n2Ppb').value       : '',
             pressurePsi:   isNitroRun() ? document.getElementById('pressurePsi').value : '',
+            bbtHeadPressure: document.getElementById('bbtHeadPressure').value,   // v2026-12-16 Rachel 2
             bowlDump:      document.getElementById('bowlDumpYN').value === 'Y',
             bowlDumpDO:    document.getElementById('bowlDumpYN').value === 'Y' ? bowlNum('bowlDumpDO')   : 0,
             bowlDumpCO2:   document.getElementById('bowlDumpYN').value === 'Y' ? bowlNum('bowlDumpCO2')  : 0,
@@ -1653,6 +1663,7 @@ function onSubmit(ev) {
                     numFields.forEach(function(f){ payload[f] = parseFloat(payload[f]) || 0; });
                     setOptionalNum(payload, 'n2Ppb');
                     setOptionalNum(payload, 'pressurePsi');
+                    setOptionalNum(payload, 'bbtHeadPressure');   // v2026-12-16
                     if (isNitroRun()) { delete payload.shakenDO; }  // no Shaken DO on N2 runs -- leave it blank, not 0
                             // 2026-11-20b: queued + retried (was a single send; a WiFi drop lost hour 1 of REC17 on 11/19)
                             if (TEST_MODE) { showTestPayload(payload, 'Hour ' + data.hourNum); }   // v2026-12-15: show, never send
@@ -1697,6 +1708,7 @@ function showConf(e) {
         ['Units This Hour', (parseInt(e.unitsThisHour) || 0).toLocaleString(), ''],
         ['Efficiency',      (parseFloat(e.effPct) || 0).toFixed(1) + '%', cls],
         ['Downtime',        e.dtMins + ' min', ''],
+        ['BBT Head Pressure', e.bbtHeadPressure ? e.bbtHeadPressure + ' psi' : '-', ''],   // v2026-12-16
         ['Bowl Dumps',      e.bowlDump ? 'DO ' + e.bowlDumpDO + ' / CO2 ' + e.bowlDumpCO2 + ' / Temp ' + e.bowlDumpTemp : 'No', ''],
         ['Avg Can Weight',  e.avgWeight ? e.avgWeight + ' g' : '-', ''],
         ['Sensory',         (e.sensoryPoint && e.sensoryPoint !== 'N') ? e.sensoryPoint + ' - ' + e.sensoryPF : 'N/A', ''],
@@ -1934,6 +1946,9 @@ function openEOR() {
     if (!fcTw.value) fcTw.value = lastTargetWeight();
     onEorFcWeight(fcTw.value);
     prefillEorLots();  // 2026-11-16
+    // v2026-12-16 (Rachel 1): Flowmeter Start comes from Run Start; the crew edits it only if different
+    var fsEl = document.getElementById('eorFlowStart');
+    if (fsEl && !fsEl.value && runData && runData.flowStart) fsEl.value = runData.flowStart;
 
     // Pre-set cans/case from config (before counter is entered)
     var cpc = CANS_PER_CASE[config] || 24;
