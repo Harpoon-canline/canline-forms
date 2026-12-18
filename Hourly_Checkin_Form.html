@@ -248,7 +248,7 @@
 <div class="hdr">
     <div class="hdr-left">
         <h1>Hourly Check-In</h1>
-        <p>Harpoon Can Line &mdash; Fill at End of Each Hour <span style="opacity:.6;font-size:12px">&middot; v2026-12-16</span></p>
+        <p>Harpoon Can Line &mdash; Fill at End of Each Hour <span style="opacity:.6;font-size:12px">&middot; v2026-12-17</span></p>
     </div>
     <div class="hour-badge" id="hourBadge">HOUR &mdash;</div>
 </div>
@@ -346,6 +346,8 @@
                 <span>Average Weight</span>
                 <span class="avg-val" id="avgDisplay">&mdash; g</span>
             </div>
+            <!-- v2026-12-17: weight vs size check (warning only) -->
+            <div id="wtSizeWarn" style="display:none;margin:8px 0 4px;padding:10px 12px;border:2px solid #b71c1c;border-radius:8px;background:#fdecea;color:#b71c1c;font-weight:700;font-size:14px;"></div>
 
             <div class="row c2">
                 <div class="fg">
@@ -714,6 +716,8 @@
               <span>Average Weight</span>
               <span class="avg-val" id="eorFcAvgDisplay">&#8212; g</span>
             </div>
+            <div class="hint" id="eorWtCarryHint" style="display:none;margin:-4px 0 6px;">From this hour's weights. If different, edit.</div>
+            <div id="eorWtSizeWarn" style="display:none;margin:8px 0 4px;padding:10px 12px;border:2px solid #b71c1c;border-radius:8px;background:#fdecea;color:#b71c1c;font-weight:700;font-size:14px;"></div>
             <div class="row c2" style="margin-bottom:14px;">
               <div class="fg">
                 <label for="eorFcTargetWeight">Target Can Weight (g)</label>
@@ -1286,6 +1290,7 @@ function prefillEorLots() {
     });
 }
 function onTargetWeight(val) {
+    setTimeout(checkHourlyWtSize, 0);   // v2026-12-17
     var tol = getWeightTol();
     var el  = document.getElementById('weightRange');
     var wt  = parseFloat(val);
@@ -1356,6 +1361,33 @@ function onCounter(val) {
     dtStatus();
 }
 
+// ── WEIGHT vs SIZE CHECK (v2026-12-17, Kyle) ──────────────
+// Warns when the weights do not fit the can size set at Run Start (run #151 WABB32 was entered as 12oz with
+// 16oz weights). Ranges from the tablet history 9/21-12/16/2026: 12oz averages 360-399 g, 16oz 480-519 g,
+// 19.2oz 580-599 g. Warning only, never blocks: the crew tells their lead, who fixes the run setup.
+var WT_SIZES = [['12oz', 340, 430], ['16oz', 450, 550], ['19.2oz', 560, 640]];
+function sizeOfConfig(cfg) { cfg = cfg || ''; for (var i = 0; i < WT_SIZES.length; i++) { if (cfg.indexOf(WT_SIZES[i][0] + ' ') === 0) return WT_SIZES[i]; } return null; }
+function sizeOfWeight(g) { for (var i = 0; i < WT_SIZES.length; i++) { if (g >= WT_SIZES[i][1] && g <= WT_SIZES[i][2]) return WT_SIZES[i][0]; } return ''; }
+function weightSizeMsg(avg, target) {
+    var cfg = runData ? (runData.pkgConfig || '') : '', s = sizeOfConfig(cfg);
+    if (!s) return '';
+    var chk = [];
+    if (avg) chk.push(['Average weight', avg]);
+    if (target) chk.push(['Target weight', target]);
+    for (var i = 0; i < chk.length; i++) {
+        var g = parseFloat(chk[i][1]);
+        if (isNaN(g) || (g >= s[1] && g <= s[2])) continue;
+        var looks = sizeOfWeight(g);
+        return chk[i][0] + ' ' + g.toFixed(1) + ' g ' + (looks ? 'looks like a ' + looks + ' can' : 'does not fit any can size')
+             + ', but this run is set to ' + cfg + '. Check the weights. If the size is wrong, tell your lead before you submit.';
+    }
+    return '';
+}
+function showWtWarn(id, msg) { var el = document.getElementById(id); if (!el) return; el.textContent = msg ? '\u26A0 ' + msg : ''; el.style.display = msg ? '' : 'none'; }
+function avgOf(sel) { var s = 0, n = 0, ins = document.querySelectorAll(sel); for (var i = 0; i < ins.length; i++) { var v = parseFloat(ins[i].value); if (!isNaN(v)) { s += v; n++; } } return n >= 3 ? s / n : null; }
+function checkHourlyWtSize() { showWtWarn('wtSizeWarn', weightSizeMsg(avgOf('.wt'), document.getElementById('targetWeight').value)); }
+function checkEorWtSize() { showWtWarn('eorWtSizeWarn', weightSizeMsg(avgOf('.eor-wt'), document.getElementById('eorFcTargetWeight').value)); }
+
 // ── CAN WEIGHT AVERAGE ────────────────────────────────────
 function calcAvg() {
     var vals = [];
@@ -1364,6 +1396,7 @@ function calcAvg() {
         var v = parseFloat(inputs[i].value);
         if (!isNaN(v)) vals.push(v);
     }
+    checkHourlyWtSize();   // v2026-12-17
     if (vals.length === 0) { document.getElementById('avgDisplay').textContent = '- g'; return; }
     var sum = 0;
     for (var j = 0; j < vals.length; j++) sum += vals[j];
@@ -1769,6 +1802,7 @@ function resetForm() {
     document.getElementById('effRemaining').textContent    = '-';
     document.getElementById('effRemainingSub').textContent = 'Enter filler counter below';
     document.getElementById('avgDisplay').textContent= '- g';
+    showWtWarn('wtSizeWarn', '');   // v2026-12-17
     onTargetWeight(''); // reset range display to just ± tolerance
     prefillTargetWeight();
     prefillLots();
@@ -1839,6 +1873,7 @@ function calcEorFcAvg() {
         var v = parseFloat(inputs[i].value);
         if (!isNaN(v)) vals.push(v);
     }
+    checkEorWtSize();   // v2026-12-17
     if (vals.length === 0) {
         document.getElementById('eorFcAvgDisplay').textContent = '- g';
         return;
@@ -1849,6 +1884,7 @@ function calcEorFcAvg() {
 }
 
 function onEorFcWeight(val) {
+    setTimeout(checkEorWtSize, 0);   // v2026-12-17
     // Reuses same tolerance logic as hourly weight range
     var tol = getWeightTol();
     var el  = document.getElementById('eorFcWeightRange');
@@ -1945,6 +1981,15 @@ function openEOR() {
     var fcTw = document.getElementById('eorFcTargetWeight');
     if (!fcTw.value) fcTw.value = lastTargetWeight();
     onEorFcWeight(fcTw.value);
+    // v2026-12-17 (Rachel #1): weights typed on this hour's check carry into the Final Can Weights
+    // (only into empty boxes, still editable). Nothing is copied if no hourly weights were typed.
+    var hw = document.querySelectorAll('.wt'), ew = document.querySelectorAll('.eor-wt'), carried = 0, eorEmpty = true;
+    for (var ei = 0; ei < ew.length; ei++) { if (ew[ei].value) eorEmpty = false; }
+    if (eorEmpty) {
+        for (var wi = 0; wi < hw.length && wi < ew.length; wi++) { if (hw[wi].value) { ew[wi].value = hw[wi].value; carried++; } }
+    }
+    document.getElementById('eorWtCarryHint').style.display = carried ? '' : 'none';
+    calcEorFcAvg();
     prefillEorLots();  // 2026-11-16
     // v2026-12-16 (Rachel 1): Flowmeter Start comes from Run Start; the crew edits it only if different
     var fsEl = document.getElementById('eorFlowStart');
