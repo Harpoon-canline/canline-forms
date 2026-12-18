@@ -335,7 +335,7 @@
 <!-- HEADER -->
 <div class="header">
     <div>
-        <h1>Run Start Form <span style="opacity:.6;font-size:12px;font-weight:400">v2026-12-16</span></h1>
+        <h1>Run Start Form <span style="opacity:.6;font-size:12px;font-weight:400">v2026-12-17</span></h1>
         <p>Harpoon Can Line &mdash; Fill at Qualification</p>
     </div>
     <div class="header-badge">FORM 1 OF 3</div>
@@ -458,7 +458,8 @@
                 </div>
                 <div class="fg">
                     <label for="beerCode">Beer / Product Code <span class="req">*</span></label>
-                    <input type="text" id="beerCode" name="beerCode" placeholder="e.g. LTVTIPA" required oninput="this.value=this.value.toUpperCase()">
+                    <input type="text" id="beerCode" name="beerCode" placeholder="e.g. LTVTIPA" required autocapitalize="characters" autocorrect="off" spellcheck="false" oninput="this.value=this.value.toUpperCase().replace(/\s+/g,'');beerCodeCheck()">
+                    <span class="hint" id="beerCodeHint">The beer, not the batch: IPA, WABB, SNFK, LTALE</span>
                 </div>
             </div>
 
@@ -1354,6 +1355,28 @@ function fmtJob(el) {
     if (h) { h.textContent = !el.value ? 'Type the numbers only - the dash goes in by itself (4 digits, dash, 5 digits).' : (full ? 'Job # looks right.' : 'Job # needs 4 digits, dash, 5 digits (' + d.length + ' of 9 digits so far).'); h.style.color = (el.value && !full) ? '#b71c1c' : ''; }
     if (full) el.classList.remove('error');
 }
+
+// v2026-12-17 (Kyle): beer code guard. The beer code is the BEER (IPA, WABB, SNFK, LTALE), never the batch.
+// Blocks: a letter followed by a number (WABB32, IHG39), ( ) / - or spaces, the batch typed again, and HG codes (IHG -> IPA, UFWHG -> UFW).
+// 99HA is allowed (its number comes first). Codes match the Brew Code column in Master Beer Specs.
+function beerCodeProblem(code, batch) {
+    const c = String(code || '').toUpperCase().trim();
+    if (!c) return '';
+    if (/[()\/\-\s]/.test(c)) return 'Beer code only: no ( ), /, - or spaces. One beer per box (e.g. FTB, not WABB30(FTB)).';
+    if (batch && c === String(batch).toUpperCase().trim()) return 'That is the batch. Beer code is the beer only (e.g. WABB, not WABB32).';
+    if (/[A-Z]\d/.test(c)) return 'Beer code has no batch number (e.g. WABB, not WABB32).';
+    if (c === 'IHG') return 'IHG is the batch. The beer code is IPA.';
+    if (/.HG$/.test(c)) return 'HG is the batch (high gravity). Use the beer: ' + c.slice(0, -2) + '.';
+    return '';
+}
+function beerCodeCheck() {
+    const el = document.getElementById('beerCode'), h = document.getElementById('beerCodeHint');
+    const m = beerCodeProblem(el.value, document.getElementById('batchNum').value);
+    h.textContent = m || 'The beer, not the batch: IPA, WABB, SNFK, LTALE';
+    h.style.color = m ? '#b71c1c' : ''; h.style.fontWeight = m ? '700' : '';
+    if (m) el.classList.add('error'); else el.classList.remove('error');
+    return !m;
+}
 function validate() {
     let ok = true;
     // 2026-11-16: batch safeguard - uppercase, no spaces (also catches pasted / restored values)
@@ -1367,6 +1390,10 @@ function validate() {
         if (!el.value.trim()) { el.classList.add('error'); ok = false; }
     });
     if (jn.value && !/^\d{4}-\d{5}$/.test(jn.value)) { jn.classList.add('error'); ok = false; }
+    // v2026-12-17: beer code guard
+    const bcEl = document.getElementById('beerCode');
+    bcEl.value = bcEl.value.toUpperCase().replace(/\s+/g, '');
+    if (bcEl.value && !beerCodeCheck()) ok = false;
     // 2026-10-20b: 2/12 runs must answer the mix packs question; Yes needs Mix > 0
     if (document.getElementById('pkgConfig').value.indexOf('12oz 2/12') === 0) {
         const mp = document.getElementById('mixPacksYN').value;
