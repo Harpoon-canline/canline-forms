@@ -346,7 +346,7 @@
 <div class="header">
     <div>
         <h1>Racker Run Start</h1>
-        <p>Harpoon Racking Line &mdash; Fill at Qualification (one per keg size) <span style="opacity:.6;font-size:12px">&middot; v2026-12-16</span></p>
+        <p>Harpoon Racking Line &mdash; Fill at Qualification (one per keg size) <span style="opacity:.6;font-size:12px">&middot; v2026-12-17</span></p>
     </div>
     <div class="header-badge">FORM 1 OF 3</div>
 </div>
@@ -433,7 +433,7 @@
                 </div>
                 <div class="fg">
                     <label for="batchNum">Batch # <span class="req">*</span></label>
-                    <input type="text" id="batchNum" placeholder="e.g. IHG36" required oninput="this.value=this.value.toUpperCase()">
+                    <input type="text" id="batchNum" placeholder="e.g. IHG36" required autocapitalize="characters" autocorrect="off" spellcheck="false" oninput="this.value=this.value.toUpperCase().replace(/\s+/g,'')">
                 </div>
             </div>
         </div>
@@ -450,7 +450,8 @@
                 </div>
                 <div class="fg">
                     <label for="beerCode">Beer / Product Code <span class="req">*</span></label>
-                    <input type="text" id="beerCode" placeholder="e.g. IHG" required oninput="this.value=this.value.toUpperCase()">
+                    <input type="text" id="beerCode" placeholder="e.g. IPA" required autocapitalize="characters" autocorrect="off" spellcheck="false" oninput="this.value=this.value.toUpperCase().replace(/\s+/g,'');beerCodeCheck()">
+                    <span class="hint" id="beerCodeHint">The beer, not the batch: IPA, WABB, SNFK, LTALE</span>
                 </div>
             </div>
             <div class="row col-1">
@@ -725,7 +726,7 @@ function syncBeerKegs() {
 function addRow() {
     const d = document.createElement('div');
     d.className = 'beer-row';
-    d.innerHTML = '<div class="fg"><label>Product Code</label><input type="text" class="mcode" placeholder="e.g. 99HA" oninput="this.value=this.value.toUpperCase()"></div>'
+    d.innerHTML = '<div class="fg"><label>Product Code</label><input type="text" class="mcode" placeholder="e.g. 99HA" oninput="this.value=this.value.toUpperCase().replace(/ /g,\'\')"></div>'
                 + '<div class="fg"><label>Scheduled Kegs</label><input type="number" class="mkegs" min="0" placeholder="0" oninput="onSched()"></div>'
                 + '<div class="fg"><label>Kegs</label><select class="mkeg"><option value="Harpoon Logs">Harpoon Logs</option><option value="MicroStar Logs">MicroStar Logs</option></select></div>'
                 + '<button type="button" class="beer-del" title="Remove" onclick="this.parentNode.remove();onSched()">&times;</button>';
@@ -833,8 +834,33 @@ function dcInit(cfg) {
 const RK_DC = { type: 'dateCodeType', pkgDate: 'dateCode', block: 'codeBlock', printDate: 'codePrintDate', printLbl: 'codePrintLbl', letter: 'codeLetter', stateWrap: 'codeStateWrap', state: 'codeState', useState: true, bos: 'codeBos', preview: 'codePreview', text: 'codeText' };
 
 // ── validation ──
+
+// v2026-12-17 (Kyle): beer code guard. The beer code is the BEER (IPA, WABB, SNFK, LTALE), never the batch.
+// Blocks: a letter followed by a number (WABB32, IHG39), ( ) / - or spaces, the batch typed again, and HG codes (IHG -> IPA, UFWHG -> UFW).
+// 99HA is allowed (its number comes first). Codes match the Brew Code column in Master Beer Specs.
+function beerCodeProblem(code, batch) {
+    const c = String(code || '').toUpperCase().trim();
+    if (!c) return '';
+    if (/[()\/\-\s]/.test(c)) return 'Beer code only: no ( ), /, - or spaces. One beer per box (e.g. FTB, not WABB30(FTB)).';
+    if (batch && c === String(batch).toUpperCase().trim()) return 'That is the batch. Beer code is the beer only (e.g. WABB, not WABB32).';
+    if (/[A-Z]\d/.test(c)) return 'Beer code has no batch number (e.g. WABB, not WABB32).';
+    if (c === 'IHG') return 'IHG is the batch. The beer code is IPA.';
+    if (/.HG$/.test(c)) return 'HG is the batch (high gravity). Use the beer: ' + c.slice(0, -2) + '.';
+    return '';
+}
+function beerCodeCheck() {
+    const el = $('beerCode'), h = $('beerCodeHint');
+    const m = beerCodeProblem(el.value, $('batchNum').value);
+    h.textContent = m || 'The beer, not the batch: IPA, WABB, SNFK, LTALE';
+    h.style.color = m ? '#b71c1c' : ''; h.style.fontWeight = m ? '700' : '';
+    if (m) el.classList.add('error'); else el.classList.remove('error');
+    return !m;
+}
 function validate() {
     let ok = true, msgs = [];
+    // v2026-12-17: batch no spaces (same as Can Line) + beer code guard
+    $('batchNum').value = $('batchNum').value.toUpperCase().replace(/\s+/g, '');
+    $('beerCode').value = $('beerCode').value.toUpperCase().replace(/\s+/g, '');
     document.querySelectorAll('#form [required]').forEach(el => {
         el.classList.remove('error');
         if (el.offsetParent !== null && !String(el.value).trim()) { el.classList.add('error'); ok = false; }
@@ -844,6 +870,14 @@ function validate() {
     if (vals.multi === 'Y') {
         const rows = beerRows();
         if (rows.length < 2 || rows.some(r => !r.ProductCode || r.ScheduledKegs === null)) { ok = false; msgs.push('Multi-beer rows (code + kegs, at least 2)'); }
+    }
+    if ($('beerCode').value && !beerCodeCheck()) { ok = false; msgs.push('Beer code (the beer, not the batch)'); }
+    if (vals.multi === 'Y') {
+        document.querySelectorAll('#multiRows .mcode').forEach(el => {
+            el.value = el.value.toUpperCase().replace(/\s+/g, '');
+            if (el.value && beerCodeProblem(el.value, $('batchNum').value)) { el.classList.add('error'); ok = false; if (!msgs.includes('Multi-beer product codes (the beer, not the batch)')) msgs.push('Multi-beer product codes (the beer, not the batch)'); }
+            else el.classList.remove('error');
+        });
     }
     $('errMsg').style.display = ok ? 'none' : '';
     $('errMsg').textContent = ok ? '' : 'Please complete the highlighted fields' + (msgs.length ? ': ' + msgs.join(', ') : '') + '.';
