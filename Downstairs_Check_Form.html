@@ -155,6 +155,10 @@ textarea      { resize: vertical; min-height: 70px; }
 .lpo-msg { font-size: 13px; padding: 10px 12px; border-radius: 8px; background: var(--g100); margin-bottom: 10px; }
 .lpo-msg.bad { background: #fde8e8; color: #b71c1c; font-weight: 700; }
 .bd-note { margin-top: 6px; font-size: 12px; font-weight: 700; padding: 8px 10px; border-radius: 6px; background: #fff3cd; color: #7a5200; border: 1px solid #f0c36d; }
+.rp-box { border: 2px solid var(--g200); border-radius: 10px; padding: 12px; margin-bottom: 14px; background: #f7f9fb; }
+.rp-picked { display: flex; justify-content: space-between; align-items: center; gap: 10px; font-size: 14px; }
+.rp-warn { margin-top: 10px; padding: 10px 12px; border-radius: 8px; background: #fff3cd; color: #7a5200; font-size: 13px; font-weight: 700; display: none; }
+.rp-link { background: none; border: none; color: var(--red); font-weight: 800; font-size: 13px; cursor: pointer; padding: 4px; }
 .lpo-tag { display: inline-block; margin-left: 6px; padding: 1px 6px; border-radius: 4px; background: #fff3cd; color: #7a5200; font-size: 11px; font-weight: 800; }
 .lpo-skip { font-size: 12px; text-transform: none; letter-spacing: 0; font-weight: 400; margin-top: 8px; display: flex; gap: 8px; align-items: flex-start; }
 .sum-table { width: 100%; border-collapse: collapse; background: white; border-radius: 8px; overflow: hidden; }
@@ -190,7 +194,7 @@ textarea      { resize: vertical; min-height: 70px; }
 <!-- HEADER -->
 <div class="hdr">
     <div class="hdr-left">
-        <h1>Downstairs Check <span style="opacity:.6;font-size:12px;font-weight:400">v2026-12-15</span></h1>
+        <h1>Downstairs Check <span style="opacity:.6;font-size:12px;font-weight:400">v2026-12-22</span></h1>
         <p>Harpoon Can Line &mdash; Pages 6&ndash;7 &mdash; Fill Every Hour</p>
     </div>
     <div class="hour-badge" id="checkBadge">CHECK &mdash;</div>
@@ -210,6 +214,21 @@ textarea      { resize: vertical; min-height: 70px; }
     <div class="card">
         <div class="card-hdr"><div class="card-num">1</div><div class="card-title">Run Info</div><div class="card-page">PAGE 6</div></div>
         <div class="card-body">
+            <!-- v2026-12-21 RUN PICKER: pick the upstairs run once, on check 1. Later checks carry it until End Run. -->
+            <div class="rp-box" id="rpBox">
+                <label style="font-weight:800;">Upstairs run <span class="req">*</span></label>
+                <div id="rpPickArea">
+                    <div class="lpo-msg" id="rpMsg">Loading runs...</div>
+                    <div class="lpo-list" id="rpRunList"></div>
+                    <button type="button" class="btn-eor-cancel" id="rpRetry" style="display:none;margin-bottom:10px;" onclick="rpLoad()">&#8635; Reload runs</button>
+                    <label class="lpo-skip"><input type="checkbox" id="rpManual" onchange="rpManualChange()"> <span>Upstairs not started yet, or my run is not in the list: type the batch and job below. <b>Tell your supervisor.</b></span></label>
+                </div>
+                <div class="rp-picked" id="rpPicked" style="display:none;">
+                    <span><b id="rpPickedMain"></b><br><span class="lpo-sub" id="rpPickedSub" style="font-size:12px;color:var(--g600);"></span></span>
+                    <button type="button" class="rp-link" onclick="rpChange()">Change</button>
+                </div>
+                <div class="rp-warn" id="rpWarn"></div>
+            </div>
             <div class="row c2">
                 <div class="fg">
                     <label for="runDate">Date <span class="req">*</span></label>
@@ -792,6 +811,7 @@ window.onload = function() {
     try {
         populateConfigDropdowns();
         loadRunInfo();
+        rpRestore();   // v2026-12-21 run picker
         loadCheckHistory();
         updateCheckBadge();
         setNowTime();
@@ -830,6 +850,7 @@ function fillSelect(id, options, placeholder) {
 // Mirrors the same string-match pattern used on the Run Start form (checking for
 // "SLV" / "PT" in the config name) so the same convention runs through every form.
 function onConfigChange() {
+    if (typeof rpCheckPkg === 'function') rpCheckPkg();   // v2026-12-21
     var cfg    = document.getElementById('pkgConfig').value;
     var isWrap = cfg.indexOf('Wrap') !== -1;
     var isPT   = cfg.indexOf('PT')   !== -1;
@@ -947,7 +968,9 @@ function saveRunInfo() {
         traySAP: document.getElementById('traySAP').value,
         trayGTIN: document.getElementById('trayGTIN').value,
         trayProduct: document.getElementById('trayProduct').value,
-        traySize: document.getElementById('traySize').value
+        traySize: document.getElementById('traySize').value,
+        rpRun: rpRun,                                          // v2026-12-21: the picked upstairs run, carried to every check
+        rpManual: document.getElementById('rpManual').checked
     };
     localStorage.setItem(LS_RUNINFO, JSON.stringify(d));
     updateCtxBar();
@@ -1159,6 +1182,7 @@ function onSubmit(e) {
     // v2026-12-08 DOUBLE-SUBMIT GUARD (same fix as Hourly v2026-12-04b): a second tap within 15 s does nothing
     if (window.__dsLastSubmit && Date.now() - window.__dsLastSubmit < 15000) return;
     try {
+        if (!rpRun && !document.getElementById('rpManual').checked) { rpMsg('Tap your upstairs run, or tick the box if it is not in the list.', true); document.getElementById('rpBox').scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
         if (!validate()) return;
         if (!dcChangeOk(false)) return;
         saveRunInfo();
@@ -1174,6 +1198,7 @@ function onSubmit(e) {
             // SharePoint item ID so the flow updates that row in place
             // instead of creating Check N+1 alongside it.
             checkNum: isEdit ? checksData[editingIndex].checkNum : currentCheckNum(),
+            runId: rpRun ? rpRun.id : null,                    // v2026-12-21: upstairs Runs item ID (null = typed by hand)
             itemId:   isEdit ? checksData[editingIndex].itemId   : null,
             checkTime: document.getElementById('checkTime').value,
             opInit: document.getElementById('opInit').value,
@@ -1317,6 +1342,7 @@ function nextCheck() {
     updateCheckBadge();
     renderHistory();
     setNowTime();
+    rpWatch();   // v2026-12-21: has upstairs moved on?
     window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 function resetForm() {
@@ -1480,6 +1506,7 @@ function startNextRun() {
     // Full reset — new run means new Batch/Job/Config, not just a cleared hourly form
     checksData  = [];
     dtRowCount  = 0;
+    rpRun = null; document.getElementById('rpManual').checked = false; document.getElementById('batchNum').readOnly = false; document.getElementById('jobNum').readOnly = false; rpShow(); rpLoad();   // v2026-12-21: new run = pick again
     document.getElementById('batchNum').value  = '';
     document.getElementById('jobNum').value    = '';
     document.getElementById('pkgConfig').value = '';
@@ -1546,6 +1573,7 @@ function renderLpoRuns() {
     var ri = {}; try { ri = JSON.parse(localStorage.getItem(LS_RUNINFO)) || {}; } catch (e) {}
     var myJob = lpoNorm(ri.jobNum || document.getElementById('jobNum').value), myBatch = lpoNorm(ri.batchNum || document.getElementById('batchNum').value);
     var guess = lpoRuns.filter(function(r) { return (myJob && lpoNorm(r.job) === myJob) || (myBatch && lpoNorm(r.batch) === myBatch); });
+    if (rpRun) { var byId = lpoRuns.filter(function(r) { return String(r.id) === String(rpRun.id); }); if (byId.length) guess = byId; }   // v2026-12-21: the picked run wins
     lpoShowMsg(guess.length === 1 ? 'Your run looks like the highlighted one. Check it, then enter the time.' : 'Tap your run.', false);
     box.innerHTML = lpoRuns.map(function(r, i) {
         return '<button type="button" class="lpo-run" id="lpoRun' + i + '" onclick="selectLpoRun(' + i + ')"><span class="lpo-dot"></span><span><span class="lpo-main">' +
@@ -1606,6 +1634,102 @@ function retryPendingLpo() {
     });
 }
 // v2026-12-15 SAFE TEST MODE helpers
+// ── v2026-12-21 RUN PICKER ─────────────────────────────────
+// Downstairs picks the upstairs run ONCE (check 1). Every later check carries the same Runs item ID until End Run.
+// The list is the Last Pallet Out feed (runs with no Last Pallet Out yet = open runs + runs still packing out).
+// Nothing here blocks the crew except having to pick (or tick the box). Mismatches only warn.
+var rpRun = null, rpList = [];
+function rpMsg(t, bad) { var m = document.getElementById('rpMsg'); m.textContent = t; m.className = 'lpo-msg' + (bad ? ' bad' : ''); m.style.display = t ? 'block' : 'none'; }
+function rpFetch() {
+    if (!LPO_FEED_URL) return Promise.reject(new Error('feed not set up'));
+    return fetch(LPO_FEED_URL, { cache: 'no-store' })
+        .then(function(r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+        .then(function(body) {
+            function v(x) { return (x && typeof x === 'object' && 'Value' in x) ? (x.Value || '') : (x == null ? '' : String(x)); }
+            var list = (body && body.runs) || []; if (!Array.isArray(list)) list = [];
+            return list.map(function(r) { return { id: r.ID || r.Id || r.id, job: v(r.field_1 || r.job), batch: v(r.field_2 || r.batch), beer: v(r.field_10 || r.beer),
+                pkgConfig: v(r.PkgConfig || r.pkgConfig), qual: v(r.field_8 || r.qual), fillerEnd: v(r.field_43 || r.fillerEnd), status: v(r.RunStatus || r.status) }; })
+                .filter(function(r) { return r.id && !/^TEST-/i.test(r.job); })
+                .sort(function(a, b) { return Number(b.id) - Number(a.id); });   // newest first
+        });
+}
+function rpLoad() {
+    document.getElementById('rpRunList').innerHTML = ''; document.getElementById('rpRetry').style.display = 'none';
+    rpMsg('Loading runs...', false);
+    rpFetch().then(function(list) {
+        rpList = list;
+        if (!list.length) { rpMsg('No upstairs run has started yet. Wait for Run Start upstairs and tap Reload, or tick the box below.', true); document.getElementById('rpRetry').style.display = 'block'; return; }
+        rpMsg(list.length === 1 ? 'One run open upstairs. Check it is yours and tap it.' : 'Tap your run (newest is at the top).', false);
+        document.getElementById('rpRunList').innerHTML = list.map(function(r, i) {
+            return '<button type="button" class="lpo-run" onclick="rpPick(' + i + ')"><span class="lpo-dot"></span><span><span class="lpo-main">Run #' + esc(r.id) + ' &middot; ' + esc(r.batch) + ' &middot; ' + esc(r.job) + '</span><br>' +
+                '<span class="lpo-sub">' + esc(r.beer) + ' &middot; ' + esc(r.pkgConfig) + (r.qual ? ' &middot; qual ' + esc(r.qual) : '') + ' &middot; ' + (r.status === 'Closed' ? 'filler done, packing out' : 'running') + '</span></span></button>';
+        }).join('');
+    }).catch(function(err) {
+        rpMsg('Could not load the run list (' + err.message + '). Tap Reload, or tick the box below and type the batch and job.', true);
+        document.getElementById('rpRetry').style.display = 'block';
+    });
+}
+function rpPick(i) {
+    rpRun = rpList[i] || null; if (!rpRun) return;
+    document.getElementById('rpManual').checked = false;
+    var b = document.getElementById('batchNum'), j = document.getElementById('jobNum');
+    b.value = rpRun.batch; j.value = rpRun.job; b.readOnly = true; j.readOnly = true;
+    rpShow(); rpCheckPkg(); saveRunInfo();
+}
+function rpManualChange() {
+    if (document.getElementById('rpManual').checked) { rpRun = null; document.getElementById('batchNum').readOnly = false; document.getElementById('jobNum').readOnly = false; }
+    rpShow();
+}
+function rpChange() {
+    if (checksData.length && !confirm('This run already has ' + checksData.length + ' check(s) saved on ' + (rpRun ? 'Run #' + rpRun.id : 'it') + '. Change the upstairs run for the NEXT checks only?')) return;
+    rpRun = null; document.getElementById('batchNum').readOnly = false; document.getElementById('jobNum').readOnly = false; rpShow(); rpLoad();
+}
+function rpShow() {
+    var picked = !!rpRun;
+    document.getElementById('rpPicked').style.display = picked ? 'flex' : 'none';
+    document.getElementById('rpPickArea').style.display = picked ? 'none' : 'block';
+    if (picked) {
+        document.getElementById('rpPickedMain').textContent = 'Run #' + rpRun.id + ' \u00b7 ' + rpRun.batch + ' \u00b7 ' + rpRun.job;
+        document.getElementById('rpPickedSub').textContent = rpRun.beer + ' \u00b7 ' + rpRun.pkgConfig + (rpRun.qual ? ' \u00b7 qual ' + rpRun.qual : '') + '  (carried to every check until End Run)';
+    }
+    if (!picked) document.getElementById('rpWarn').style.display = 'none';
+}
+// Soft package check: compare size and format (e.g. 16oz + 6/4) of the upstairs run with the downstairs Configuration.
+function rpPkgKey(t) {
+    t = String(t || '').toLowerCase().replace(/\s+/g, '');
+    var size = (t.match(/(19\.2|12|16)oz/) || [])[1] || '', fmt = (t.match(/(2\/12|4\/6|6\/4|15pk|12pk|24pk)/) || [])[1] || '';
+    var slv = /slv|sleeve/.test(t) ? 'SLV' : (/ns\b|ns$/.test(t) ? 'NS' : '');
+    return { size: size, fmt: fmt, slv: slv };
+}
+function rpCheckPkg() {
+    var w = document.getElementById('rpWarn'); w.style.display = 'none';
+    if (!rpRun) return;
+    var up = rpPkgKey(rpRun.pkgConfig), dn = rpPkgKey(document.getElementById('pkgConfig').value);
+    if (!dn.size && !dn.fmt) return;   // Configuration not chosen yet
+    var bad = (up.size && dn.size && up.size !== dn.size) || (up.fmt && dn.fmt && up.fmt !== dn.fmt) || (up.slv && dn.slv && up.slv !== dn.slv);
+    if (bad) { w.textContent = 'Check this: the upstairs run is ' + rpRun.pkgConfig + ' but the Configuration here is ' + document.getElementById('pkgConfig').value + '. If you picked the wrong run, tap Change.'; w.style.display = 'block'; }
+}
+// Each new check: look again in the background. If the picked run has finished and a NEWER run is open, prompt End Run.
+function rpWatch() {
+    if (!rpRun) return;
+    rpFetch().then(function(list) {
+        var mine = list.filter(function(r) { return String(r.id) === String(rpRun.id); })[0];
+        var newer = list.filter(function(r) { return Number(r.id) > Number(rpRun.id) && r.status !== 'Closed'; })[0];
+        if (mine) { rpRun.status = mine.status; rpRun.fillerEnd = mine.fillerEnd; }
+        if (newer && (!mine || mine.status === 'Closed')) {
+            var w = document.getElementById('rpWarn');
+            w.textContent = 'Upstairs has started Run #' + newer.id + ' (' + newer.batch + '). If your cases are now from that run, tap End Run first, then start the new run. If you are still packing out Run #' + rpRun.id + ', carry on.';
+            w.style.display = 'block';
+        }
+    }).catch(function() {});
+}
+function rpRestore() {
+    var d = {}; try { d = JSON.parse(localStorage.getItem(LS_RUNINFO)) || {}; } catch (e) {}
+    rpRun = d.rpRun || null; document.getElementById('rpManual').checked = !!d.rpManual;
+    if (rpRun) { document.getElementById('batchNum').readOnly = true; document.getElementById('jobNum').readOnly = true; }
+    rpShow();
+    if (rpRun) { rpCheckPkg(); rpWatch(); } else rpLoad();
+}
 function showTestBanner() {
     document.title = 'TEST - ' + document.title;
     var b = document.createElement('div');
