@@ -56,10 +56,11 @@ td.num input{text-align:right}
 </head>
 <body>
 <div class="bar">
-  <h1>Packaging Summary Sheet <span>v2026-11-24</span></h1>
+  <h1>Packaging Summary Sheet <span>v2026-12-21</span></h1>
   <button class="sbtn" type="button" onclick="addRow()">+ Add line</button>
   <button class="sbtn" type="button" onclick="clearSheet()">Clear</button>
   <button class="pbtn" type="button" onclick="window.print()">&#128424; Print</button>
+  <button class="sbtn" type="button" onclick="goHome()">&#8962; Home</button>
 </div>
 <p class="help">One sheet per batch per day. Put can line and racker runs of the same batch on the same sheet. If a batch runs over two days, make one sheet for each day (Day 1 of 2, Day 2 of 2). Type in the boxes or leave them blank to hand-write. Choose the number of copies in the print window.</p>
 
@@ -85,11 +86,23 @@ td.num input{text-align:right}
     <div class="f"><label>Verified By</label><input type="text"></div>
     <div class="f"><label>Date</label><input type="text"></div>
   </div>
-  <div class="foot"><span>Harpoon Brewery &middot; Packaging</span><span>Packaging Summary v2026-11-24</span></div>
+  <div class="foot"><span>Harpoon Brewery &middot; Packaging</span><span>Packaging Summary v2026-12-21</span></div>
 </div>
 
 <script>
 var MAX_ROWS = 10;
+// v2026-12-21 HOME BUTTON: a way out after printing. Back to the page you came from on the same site
+// (the packaging pages home), otherwise to the packaging pages home. Typed sheets are not saved, so
+// it asks first if something was typed and not printed. The button bar never prints.
+var sheetTyped = false, sheetPrinted = false;
+document.addEventListener('input', function (e) { if (e.target.closest && e.target.closest('#sheet')) { sheetTyped = true; sheetPrinted = false; } });
+window.addEventListener('afterprint', function () { sheetPrinted = true; });
+function goHome() {
+  if (sheetTyped && !sheetPrinted && !confirm('This sheet is not saved anywhere. Leave without printing it?')) return;
+  var sameSite = document.referrer && document.referrer.indexOf(location.origin) === 0 && location.origin !== 'null';
+  if (sameSite && history.length > 1) { history.back(); return; }
+  location.href = (location.hostname === 'packaging.barrelonebeer.com') ? '/' : 'https://packaging.barrelonebeer.com/';
+}
 function rowHtml(){
   return '<tr>'
    + '<td><select onchange="setUnit(this)"><option value=""></option><option>Can Line</option><option>Racker</option><option>Hand Rack</option></select></td>'
