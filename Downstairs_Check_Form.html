@@ -194,7 +194,7 @@ textarea      { resize: vertical; min-height: 70px; }
 <!-- HEADER -->
 <div class="hdr">
     <div class="hdr-left">
-        <h1>Downstairs Check <span style="opacity:.6;font-size:12px;font-weight:400">v2026-12-22</span></h1>
+        <h1>Downstairs Check <span style="opacity:.6;font-size:12px;font-weight:400">v2026-12-23</span></h1>
         <p>Harpoon Can Line &mdash; Pages 6&ndash;7 &mdash; Fill Every Hour</p>
     </div>
     <div class="hour-badge" id="checkBadge">CHECK &mdash;</div>
@@ -243,7 +243,7 @@ textarea      { resize: vertical; min-height: 70px; }
             <div class="row c2">
                 <div class="fg">
                     <label for="jobNum">Job # (Deacom) <span class="req">*</span></label>
-                    <input type="text" id="jobNum" name="jobNum" placeholder="2026-21181" required inputmode="numeric" maxlength="10" autocorrect="off" spellcheck="false" oninput="fmtJob(this)">
+                    <input type="text" id="jobNum" name="jobNum" placeholder="2026-21181" required inputmode="numeric" maxlength="10" autocorrect="off" spellcheck="false" oninput="fmtJob(this); rpManualMatch();">
                     <span class="hint" id="jobHint">Type the numbers only - the dash goes in by itself (4 digits, dash, 5 digits).</span>
                 </div>
                 <div class="fg">
@@ -1664,10 +1664,23 @@ function rpLoad() {
             return '<button type="button" class="lpo-run" onclick="rpPick(' + i + ')"><span class="lpo-dot"></span><span><span class="lpo-main">Run #' + esc(r.id) + ' &middot; ' + esc(r.batch) + ' &middot; ' + esc(r.job) + '</span><br>' +
                 '<span class="lpo-sub">' + esc(r.beer) + ' &middot; ' + esc(r.pkgConfig) + (r.qual ? ' &middot; qual ' + esc(r.qual) : '') + ' &middot; ' + (r.status === 'Closed' ? 'filler done, packing out' : 'running') + '</span></span></button>';
         }).join('');
+        rpManualMatch();
     }).catch(function(err) {
         rpMsg('Could not load the run list (' + err.message + '). Tap Reload, or tick the box below and type the batch and job.', true);
         document.getElementById('rpRetry').style.display = 'block';
     });
+}
+// v2026-12-23 NUDGE: the escape box is ticked but the run is now in the list upstairs. Run Start is submitted at qual,
+//   so check 1 often comes before it; on later checks this tells the crew to tap the run so the check links to it.
+function rpManualMatch() {
+    var w = document.getElementById('rpWarn');
+    if (rpRun || !document.getElementById('rpManual').checked || !rpList || !rpList.length) { if (!rpRun) w.style.display = 'none'; return; }
+    var job = String(document.getElementById('jobNum').value || '').replace(/\D/g, '');
+    var mine = job.length === 9 ? rpList.filter(function(r) { return String(r.job || '').replace(/\D/g, '') === job; })[0] : null;
+    w.textContent = mine
+        ? 'Your run is now listed upstairs: Run #' + mine.id + ' (' + mine.batch + '). Tap it in the list above so this check links to it.'
+        : 'An upstairs run is now listed above. If it is yours, tap it so this check links to it.';
+    w.style.display = 'block';
 }
 function rpPick(i) {
     rpRun = rpList[i] || null; if (!rpRun) return;
@@ -1678,7 +1691,7 @@ function rpPick(i) {
 }
 function rpManualChange() {
     if (document.getElementById('rpManual').checked) { rpRun = null; document.getElementById('batchNum').readOnly = false; document.getElementById('jobNum').readOnly = false; }
-    rpShow();
+    rpShow();    rpManualMatch();
 }
 function rpChange() {
     if (checksData.length && !confirm('This run already has ' + checksData.length + ' check(s) saved on ' + (rpRun ? 'Run #' + rpRun.id : 'it') + '. Change the upstairs run for the NEXT checks only?')) return;
